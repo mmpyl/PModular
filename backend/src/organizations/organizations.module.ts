@@ -6,11 +6,12 @@ import {
 import { OrganizationsService } from "./organizations.service";
 import { PrismaModule } from "../prisma.module";
 import { ModuleCatalogModule } from "../module-catalog/module-catalog.module";
+import { YapeQrService } from "./yape-qr.service";
 
 @Module({
   imports: [PrismaModule, ModuleCatalogModule],
   controllers: [OrganizationsController, PlatformOrganizationsController],
-  providers: [OrganizationsService],
+  providers: [OrganizationsService, YapeQrService],
   exports: [OrganizationsService],
 })
 export class OrganizationsModule {}

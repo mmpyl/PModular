@@ -2,25 +2,26 @@
 
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch, Membership, ApiError, type SessionResponse } from '@/lib/api';
+import { apiFetch, Membership, ApiError, type SessionResponse, type AuthResponse } from '@/lib/api';
 
 type Credentials = { email: string; password: string };
 type RegisterPayload = Credentials & { name?: string };
 
 type AuthContextValue = {
+  token: string | null;
   user: AuthUser | null;
   organizationId: string | null;
   orgRole: string | null;
   platformRole: string | null;
   memberships: Membership[];
+  updateUser: (updates: Partial<Pick<AuthUser, 'email' | 'name'>>) => void;
   isHydrated: boolean;
   isAuthenticated: boolean;
   login: (credentials: Credentials) => Promise<AuthResponse>;
-  platformLogin: (credentials: Credentials) => Promise<AuthResponse>;
+  platformLogin: (credentials: Credentials) => Promise<void>;
   selectOrganization: (organizationId: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   createOrganization: (payload: { name: string; businessTypeId: string }) => Promise<void>;
-  platformLogin: (credentials: Credentials) => Promise<void>;
   logout: () => void;
   hasOrgRole: (roles: string[]) => boolean;
   refreshMemberships: () => Promise<void>;
@@ -72,22 +73,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMemberships([]);
   }, []);
 
+  const clearSession = clearLocal;
+
+  const refreshMemberships = useCallback(async () => {
+    if (!hasSession) return;
+    const res = await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' });
+    if (!res.ok) return;
+    const session = await res.json().catch(() => ({}));
+    applySession(session);
+  }, [applySession, hasSession]);
+
   // Hidratar desde el BFF: GET /api/auth/session (devuelve la sesión SIN el token)
   useEffect(() => {
+    let active = true;
+    fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' })
+      .then((res) => res.ok ? res.json() : { authenticated: false })
+      .then((session) => { if (active) applySession(session); })
+      .finally(() => { if (active) setIsHydrated(true); });
+
     const handleExpired = () => {
       clearSession();
       router.replace(platformRole === 'PLATFORM_ADMIN' ? '/platform/login' : '/login');
     };
     window.addEventListener('pymodular:session-expired', handleExpired);
-    return () => window.removeEventListener('pymodular:session-expired', handleExpired);
-  }, [clearSession, platformRole, router]);
+    return () => {
+      active = false;
+      window.removeEventListener('pymodular:session-expired', handleExpired);
+    };
+  }, [applySession, clearSession, platformRole, router]);
 
   const value = useMemo<AuthContextValue>(() => ({
+    // Compatibilidad solo para páginas antiguas: no contiene el JWT real.
+    token: hasSession ? 'bff-session' : null,
     user,
     organizationId,
     orgRole,
     platformRole,
     memberships,
+    updateUser: (updates) => {
+      setUser((current) => current ? { ...current, ...updates } : current);
+    },
     isHydrated,
     isAuthenticated: hasSession,
     login: async (credentials) => {
@@ -99,16 +124,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         credentials: 'include',
         body: JSON.stringify(credentials),
       });
-      persistSession(session);
-      return session;
-    },
-    platformLogin: async (credentials) => {
-      const session = await apiFetch<AuthResponse>('/auth/platform/login', {
-        method: 'POST',
-        body: JSON.stringify(credentials),
-      });
-      persistSession(session);
-      return session;
+      const session = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new ApiError(session?.message ?? 'No se pudo iniciar sesión', res.status, session);
+      }
+      applySession(session);
+      return session as AuthResponse;
     },
     selectOrganization: async (orgId: string) => {
       if (!hasSession) throw new ApiError('La sesión ha expirado', 401);

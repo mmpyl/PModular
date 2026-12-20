@@ -1,29 +1,124 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted-surface);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent-surface);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-primary-50: var(--primary-50);
+  --color-primary-100: var(--primary-100);
+  --color-primary-300: var(--primary-300);
+  --color-primary-800: var(--primary-800);
+  --color-accent-100: var(--accent-100);
+  --color-accent-900: var(--accent-900);
+}
 
 :root {
-  /* Colores principales */
-  --primary: #16a34a;
-  --primary-hover: #15803d;
+  color-scheme: light;
+  --background: #f8fafc;
+  --foreground: #172033;
+  --card: #ffffff;
+  --card-foreground: #172033;
+  --popover: #ffffff;
+  --popover-foreground: #172033;
+  --muted-surface: #f1f5f9;
+  --muted-foreground: #526174;
+  --border: #8996a8;
+  --input: #8996a8;
+  --ring: #166534;
+  --primary: #166534;
+  --primary-foreground: #ffffff;
+  --secondary: #e2e8f0;
+  --secondary-foreground: #1e293b;
+  --accent-surface: #fef3c7;
+  --accent-foreground: #78350f;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+
+  --primary-50: #f0fdf4;
+  --primary-100: #dcfce7;
+  --primary-300: #86efac;
+  --primary-800: #166534;
+  --accent-100: #ffedd5;
+  --accent-900: #7c2d12;
+
+  --primary-hover: #14532d;
   --primary-light: #dcfce7;
-  
-  /* Acento */
-  --accent: #ea580c;
-  --accent-hover: #c2410c;
+  --accent: #c2410c;
+  --accent-hover: #9a3412;
   --accent-light: #ffedd5;
-  
-  /* Neutrales */
-  --ink: #18181b;
-  --ink-muted: #3f3f46;
-  --muted: #71717a;
-  --line: #e4e4e7;
-  --paper: #fafafa;
-  --surface: #ffffff;
-  
-  /* Estados */
-  --success: #16a34a;
-  --error: #dc2626;
-  --warning: #ca8a04;
-  --info: #2563eb;
+  --ink: var(--foreground);
+  --ink-muted: #334155;
+  --muted: var(--muted-foreground);
+  --line: var(--border);
+  --paper: var(--background);
+  --surface: var(--card);
+  --green: var(--primary);
+  --white: #ffffff;
+  --success: #166534;
+  --success-surface: #f0fdf4;
+  --error: #b91c1c;
+  --error-surface: #fef2f2;
+  --warning: #854d0e;
+  --info: #1d4ed8;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0b1220;
+  --foreground: #e5e7eb;
+  --card: #111b2b;
+  --card-foreground: #e5e7eb;
+  --popover: #111b2b;
+  --popover-foreground: #e5e7eb;
+  --muted-surface: #1e293b;
+  --muted-foreground: #b6c2d1;
+  --border: #64748b;
+  --input: #64748b;
+  --ring: #4ade80;
+  --primary: #4ade80;
+  --primary-foreground: #052e16;
+  --secondary: #334155;
+  --secondary-foreground: #e2e8f0;
+  --accent-surface: #7c2d12;
+  --accent-foreground: #ffedd5;
+  --destructive: #f87171;
+  --destructive-foreground: #450a0a;
+
+  --primary-50: #052e16;
+  --primary-100: #14532d;
+  --primary-300: #86efac;
+  --primary-800: #166534;
+  --accent-100: #7c2d12;
+  --accent-900: #ffedd5;
+
+  --primary-hover: #86efac;
+  --primary-light: #14532d;
+  --accent-light: #fb923c;
+  --ink-muted: #cbd5e1;
+  --success: #4ade80;
+  --success-surface: #052e16;
+  --error: #fca5a5;
+  --error-surface: #450a0a;
+  --warning: #fbbf24;
+  --info: #60a5fa;
 }
 
 * {
@@ -85,7 +180,7 @@ button, .btn {
 
 button[type="submit"], .btn-primary {
   background: var(--primary);
-  color: white;
+  color: var(--primary-foreground);
 }
 
 button[type="submit"]:hover:not(:disabled), .btn-primary:hover:not(:disabled) {
@@ -126,11 +221,13 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-light);
+  box-shadow: 0 0 0 3px var(--ring);
 }
 
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--muted);
+  opacity: 1;
 }
 
 label {
@@ -471,9 +568,9 @@ form {
 
 /* Mensajes de estado */
 .error-message {
-  background: #fef2f2;
+  background: var(--error-surface);
   border-left: 4px solid var(--error);
-  color: #991b1b;
+  color: var(--error);
   padding: 0.875rem 1rem;
   border-radius: 0.5rem;
   font-size: 0.875rem;
@@ -481,9 +578,9 @@ form {
 }
 
 .success-message {
-  background: #f0fdf4;
+  background: var(--success-surface);
   border-left: 4px solid var(--success);
-  color: #166534;
+  color: var(--success);
   padding: 0.875rem 1rem;
   border-radius: 0.5rem;
   font-size: 0.875rem;
@@ -887,7 +984,7 @@ form {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .sidebar {
     background: var(--surface);
     border-bottom: 1px solid var(--line);
@@ -973,7 +1070,7 @@ form {
   display: inline-block;
   background: var(--green);
   border-radius: 0.5rem;
-  color: var(--white);
+  color: var(--primary-foreground);
   font-weight: 600;
   padding: 0.6rem 1.1rem;
   text-decoration: none;
@@ -1061,6 +1158,7 @@ form {
 
 .platform-login-page button[type="submit"] {
   background: var(--accent);
+  color: var(--white);
 }
 
 .platform-login-page button[type="submit"]:hover:not(:disabled) {
@@ -1072,13 +1170,57 @@ form {
   border-top: 4px solid var(--accent);
 }
 
-.platform-sidebar nav a.active {
-  background: var(--accent-light);
-  color: var(--accent-hover);
+.owner-workspace {
+  flex: 1;
+  margin-left: 280px;
+  min-width: 0;
 }
 
 .platform-workspace {
+  margin-left: 280px;
   min-width: 0;
+}
+
+.platform-sidebar nav a.active {
+  background: var(--accent-surface);
+  color: var(--accent-foreground);
+}
+
+@media (min-width: 768px) and (max-width: 1024px) {
+  .owner-sidebar,
+  .platform-sidebar {
+    width: 240px;
+  }
+
+  .owner-workspace,
+  .platform-workspace {
+    margin-left: 240px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .owner-sidebar {
+    width: 240px;
+  }
+
+  .owner-workspace {
+    margin-left: 240px;
+  }
+}
+
+@media (max-width: 767px) {
+  .owner-sidebar {
+    display: none;
+  }
+
+  .owner-workspace {
+    margin-left: 0;
+    padding: 3.5rem 1rem 1rem;
+  }
+
+  .platform-workspace {
+    margin-left: 0;
+  }
 }
 
 .platform-management-grid {

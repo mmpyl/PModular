@@ -10,7 +10,8 @@ describe('OrganizationsService', () => {
         update: jest.fn().mockResolvedValue(organization),
       },
     };
-    const service = new OrganizationsService(prisma as any);
+    const moduleCatalog = { isValidKeys: jest.fn().mockReturnValue(true) };
+    const service = new OrganizationsService(prisma as any, moduleCatalog as any);
 
     const result = await service.update(organization.id, { settings: {} });
 
@@ -35,7 +36,8 @@ describe('OrganizationsService', () => {
       user: { findUnique: jest.fn().mockResolvedValue({ id: 'owner-id', platformRole: null }) },
       $transaction: jest.fn(),
     };
-    const service = new OrganizationsService(prisma as any);
+    const moduleCatalog = { isValidKeys: jest.fn().mockReturnValue(true) };
+    const service = new OrganizationsService(prisma as any, moduleCatalog as any);
 
     await expect(service.createForPlatform({
       name: 'Ferretería de prueba',

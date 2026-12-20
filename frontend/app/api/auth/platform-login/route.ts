@@ -4,9 +4,7 @@ import { setSessionCookie } from '@/lib/session-server';
 
 /**
  * POST /api/auth/platform-login  (BFF)
- * Intercambio a token de plataforma (PLATFORM_ADMIN/SUPPORT).
- * El login del navegador ya dejó el JWT en la cookie httpOnly; aquí se usa
- * internamente para llamar a /auth/platform/login. El cliente nunca ve tokens.
+ * Autentica usuarios de plataforma y guarda su JWT solo en una cookie httpOnly.
  */
 export async function POST(request: NextRequest) {
   let body: { email?: string; password?: string };
@@ -21,38 +19,27 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: 'Email y contraseña son requeridos' }, { status: 400 });
   }
 
-  // Paso 1: login normal (server-side) para obtener un token base
-  const loginRes = await fetch(`${API_URL}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-    cache: 'no-store',
-  });
-  const loginData = (await loginRes.json().catch(() => ({}))) as Record<string, unknown> & {
-    accessToken?: string;
-  };
-  if (!loginRes.ok || !loginData.accessToken) {
-    return NextResponse.json(
-      { message: 'Credenciales inválidas' },
-      { status: loginRes.ok ? 401 : loginRes.status },
-    );
+  let backendRes: Response;
+  try {
+    backendRes = await fetch(`${API_URL}/auth/platform/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+      cache: 'no-store',
+    });
+  } catch {
+    return NextResponse.json({ message: 'No se pudo contactar al servidor' }, { status: 502 });
   }
 
-  // Paso 2: intercambio a token de plataforma
-  const platformRes = await fetch(`${API_URL}/auth/platform/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${loginData.accessToken}` },
-    cache: 'no-store',
-  });
-  const data = (await platformRes.json().catch(() => ({}))) as Record<string, unknown> & {
+  const data = (await backendRes.json().catch(() => ({}))) as Record<string, unknown> & {
     accessToken?: string;
   };
-  if (!platformRes.ok || !data.accessToken) {
+  if (!backendRes.ok || !data.accessToken) {
     const raw = data.message;
     const message = Array.isArray(raw) ? raw.join(', ') : (raw as string | undefined);
     return NextResponse.json(
       { message: message ?? 'Acceso de plataforma denegado' },
-      { status: platformRes.ok ? 403 : platformRes.status },
+      { status: backendRes.ok ? 403 : backendRes.status },
     );
   }
 

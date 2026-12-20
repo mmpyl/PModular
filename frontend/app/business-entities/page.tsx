@@ -2,8 +2,10 @@
 
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { toast } from 'sonner';
 import { OwnerHeader, OwnerShell } from '@/components/OwnerShell';
 import { useAuth } from '@/contexts/AuthContext';
+import { confirmDialog } from '@/components/composite/ConfirmDialog';
 import {
   useBusinessEntities,
   useCreateBusinessEntity,
@@ -62,6 +64,7 @@ export default function BusinessEntitiesPage() {
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [formError, setFormError] = useState('');
 
   const { data: entities = [], isLoading, refetch } = useBusinessEntities(organizationId ?? undefined, typeFilter, searchTerm);
   const createEntity = useCreateBusinessEntity(organizationId ?? undefined);
@@ -96,25 +99,48 @@ export default function BusinessEntitiesPage() {
   });
 
   const onCreateSubmit = async (data: EntityFormData) => {
-    await createEntity.mutateAsync(data);
-    setCreateDialogOpen(false);
-    reset();
-    refetch();
+    setFormError('');
+    try {
+      await createEntity.mutateAsync(data);
+      setCreateDialogOpen(false);
+      reset();
+      toast.success('Entidad creada correctamente.');
+      await refetch();
+    } catch (caughtError) {
+      setFormError(caughtError instanceof Error ? caughtError.message : 'No se pudo crear la entidad.');
+    }
   };
 
   const onEditSubmit = async (data: EntityFormData) => {
     if (selectedEntityId) {
-      await updateEntity.mutateAsync({ id: selectedEntityId, data });
-      setEditDialogOpen(false);
-      reset();
-      refetch();
+      setFormError('');
+      try {
+        await updateEntity.mutateAsync({ id: selectedEntityId, data });
+        setEditDialogOpen(false);
+        reset();
+        toast.success('Entidad actualizada correctamente.');
+        await refetch();
+      } catch (caughtError) {
+        setFormError(caughtError instanceof Error ? caughtError.message : 'No se pudo actualizar la entidad.');
+      }
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm('¿Estás seguro de eliminar esta entidad? Esta acción no se puede deshacer.')) {
-      await deleteEntity.mutateAsync(id);
-      refetch();
+  const handleDelete = async (entity: BusinessEntity) => {
+    const confirmed = await confirmDialog({
+      title: `¿Eliminar "${entity.name}"?`,
+      description: 'Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar',
+      destructive: true,
+    });
+    if (confirmed) {
+      try {
+        await deleteEntity.mutateAsync(entity.id);
+        toast.success('Entidad eliminada correctamente.');
+        await refetch();
+      } catch (caughtError) {
+        setFormError(caughtError instanceof Error ? caughtError.message : 'No se pudo eliminar la entidad.');
+      }
     }
   };
 
@@ -174,6 +200,7 @@ export default function BusinessEntitiesPage() {
   return (
     <OwnerShell active="business-entities">
       <OwnerHeader eyebrow="Gestión" title="Clientes y Proveedores" />
+      {formError && <p className="error-message" role="alert">{formError}</p>}
 
       <Card>
         <CardHeader className="pb-3">
@@ -213,6 +240,7 @@ export default function BusinessEntitiesPage() {
                   <DialogHeader>
                     <DialogTitle>Registrar nueva entidad comercial</DialogTitle>
                   </DialogHeader>
+                  {formError && <p className="error-message" role="alert">{formError}</p>}
                   <form onSubmit={handleSubmit(onCreateSubmit)} className="space-y-4">
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
@@ -384,7 +412,7 @@ export default function BusinessEntitiesPage() {
                     <Button
                       size="sm"
                       variant="destructive"
-                      onClick={() => handleDelete(entity.id)}
+                      onClick={() => void handleDelete(entity)}
                       disabled={deleteEntity.isPending}
                     >
                       Eliminar
@@ -407,6 +435,7 @@ export default function BusinessEntitiesPage() {
           <DialogHeader>
             <DialogTitle>Editar entidad comercial</DialogTitle>
           </DialogHeader>
+          {formError && <p className="error-message" role="alert">{formError}</p>}
           <form onSubmit={handleSubmit(onEditSubmit)} className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">

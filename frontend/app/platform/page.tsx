@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useState } from 'react';
 import { PlatformRoute } from '@/components/PlatformRoute';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
+import { confirmDialog } from '@/components/composite/ConfirmDialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 type BusinessType = {
   id: string;
@@ -68,12 +70,14 @@ const moduleNames = (value: unknown): string[] =>
 const moduleLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 export default function PlatformPage() {
-  const { token, user, logout } = useAuth();
+  const { user, logout } = useAuth();
   const [organizations, setOrganizations] = useState<PlatformOrganization[]>([]);
   const [users, setUsers] = useState<PlatformUser[]>([]);
   const [businessTypes, setBusinessTypes] = useState<BusinessType[]>([]);
   const [draft, setDraft] = useState<OrganizationDraft | null>(null);
   const [userDraft, setUserDraft] = useState<UserDraft | null>(null);
+  const [createOrganizationOpen, setCreateOrganizationOpen] = useState(false);
+  const [createUserOpen, setCreateUserOpen] = useState(false);
   const [newUser, setNewUser] = useState<NewUserDraft>({ email: '', name: '', password: '', organizationId: '', role: 'VENDEDOR' });
   const [newName, setNewName] = useState('');
   const [newOwnerEmail, setNewOwnerEmail] = useState('');
@@ -84,14 +88,14 @@ export default function PlatformPage() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [activeSection, setActiveSection] = useState('organizations');
 
   useEffect(() => {
-    if (!token) return;
     let active = true;
     Promise.all([
-      apiFetch<PlatformOrganization[]>('/organizations/platform/all', { token }),
-      apiFetch<BusinessType[]>('/business-types', { token }),
-      apiFetch<PlatformUser[]>('/platform/users', { token }),
+      apiFetch<PlatformOrganization[]>('/organizations/platform/all'),
+      apiFetch<BusinessType[]>('/business-types'),
+      apiFetch<PlatformUser[]>('/platform/users'),
     ])
       .then(([items, types, platformUsers]) => {
         if (!active) return;
@@ -107,17 +111,24 @@ export default function PlatformPage() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [token]);
+  }, []);
+
+  useEffect(() => {
+    const updateActiveSection = () => {
+      setActiveSection(window.location.hash === '#users' ? 'users' : 'organizations');
+    };
+    updateActiveSection();
+    window.addEventListener('hashchange', updateActiveSection);
+    return () => window.removeEventListener('hashchange', updateActiveSection);
+  }, []);
 
   async function refreshOrganizations() {
-    if (!token) return;
-    const items = await apiFetch<PlatformOrganization[]>('/organizations/platform/all', { token });
+    const items = await apiFetch<PlatformOrganization[]>('/organizations/platform/all');
     setOrganizations(items);
   }
 
   async function refreshUsers() {
-    if (!token) return;
-    setUsers(await apiFetch<PlatformUser[]>('/platform/users', { token }));
+    setUsers(await apiFetch<PlatformUser[]>('/platform/users'));
   }
 
   function beginEdit(organization: PlatformOrganization) {
@@ -135,19 +146,18 @@ export default function PlatformPage() {
 
   async function createOrganization(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
       await apiFetch('/organizations/platform', {
         method: 'POST',
-        token,
         body: JSON.stringify({ name: newName, businessTypeId: newBusinessTypeId, ownerEmail: newOwnerEmail }),
       });
       await refreshOrganizations();
       setNewName('');
       setNewOwnerEmail('');
+      setCreateOrganizationOpen(false);
       setNotice('Negocio creado y asignado a su owner.');
     } catch (caughtError) {
       setError(caughtError instanceof ApiError ? caughtError.message : 'No se pudo crear el negocio');
@@ -158,14 +168,13 @@ export default function PlatformPage() {
 
   async function updateOrganization(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !draft) return;
+    if (!draft) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
       await apiFetch(`/organizations/platform/${draft.id}`, {
         method: 'PATCH',
-        token,
         body: JSON.stringify({
           name: draft.name,
           businessTypeId: draft.businessTypeId,
@@ -185,7 +194,6 @@ export default function PlatformPage() {
 
   async function createUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -195,7 +203,6 @@ export default function PlatformPage() {
         : [];
       await apiFetch('/platform/users', {
         method: 'POST',
-        token,
         body: JSON.stringify({
           email: newUser.email,
           name: newUser.name,
@@ -205,6 +212,7 @@ export default function PlatformPage() {
       });
       await refreshUsers();
       setNewUser({ email: '', name: '', password: '', organizationId: '', role: 'VENDEDOR' });
+      setCreateUserOpen(false);
       setNotice('Usuario de negocio creado.');
     } catch (caughtError) {
       setError(caughtError instanceof ApiError ? caughtError.message : 'No se pudo crear el usuario');
@@ -229,7 +237,7 @@ export default function PlatformPage() {
 
   async function updateUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !userDraft) return;
+    if (!userDraft) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -239,7 +247,6 @@ export default function PlatformPage() {
         : userDraft.memberships;
       await apiFetch(`/platform/users/${userDraft.id}`, {
         method: 'PATCH',
-        token,
         body: JSON.stringify({
           email: userDraft.email,
           name: userDraft.name,
@@ -258,12 +265,18 @@ export default function PlatformPage() {
   }
 
   async function deleteUser(platformUser: PlatformUser) {
-    if (!token || !window.confirm(`¿Eliminar la cuenta ${platformUser.email}? Esta acción no se puede deshacer.`)) return;
+    const confirmed = await confirmDialog({
+      title: `¿Eliminar la cuenta ${platformUser.email}?`,
+      description: 'Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar cuenta',
+      destructive: true,
+    });
+    if (!confirmed) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      await apiFetch(`/platform/users/${platformUser.id}`, { method: 'DELETE', token });
+      await apiFetch(`/platform/users/${platformUser.id}`, { method: 'DELETE' });
       await refreshUsers();
       if (userDraft?.id === platformUser.id) setUserDraft(null);
       setNotice('Cuenta eliminada.');
@@ -291,9 +304,9 @@ export default function PlatformPage() {
       <div className="app-shell">
         <aside className="sidebar platform-sidebar">
           <div><strong>PModular</strong><span>Administración de plataforma</span></div>
-          <nav>
-            <a className="active" href="#organizations">Negocios</a>
-            <a href="#users">Usuarios</a>
+          <nav aria-label="Navegación de plataforma">
+            <a className={activeSection === 'organizations' ? 'active' : ''} aria-current={activeSection === 'organizations' ? 'page' : undefined} href="#organizations">Negocios</a>
+            <a className={activeSection === 'users' ? 'active' : ''} aria-current={activeSection === 'users' ? 'page' : undefined} href="#users">Usuarios</a>
           </nav>
           <button type="button" className="quiet-button" onClick={logout}>Cerrar sesión</button>
         </aside>
@@ -313,6 +326,10 @@ export default function PlatformPage() {
           <section className="panel" id="organizations">
             <div className="panel-heading">
               <div><span className="eyebrow">Directorio</span><h2>Organizaciones</h2></div>
+              <button type="button" disabled={!businessTypes.length} onClick={() => {
+                setError('');
+                setCreateOrganizationOpen(true);
+              }}>Crear negocio</button>
             </div>
             {loading ? <p className="loading-message">Cargando organizaciones...</p> : organizations.length === 0 ? (
               <p className="muted">Todavía no hay negocios registrados.</p>
@@ -351,11 +368,13 @@ export default function PlatformPage() {
             )}
           </section>
 
-          <div className="platform-management-grid">
-            <section className="panel">
-              <div className="panel-heading">
-                <div><span className="eyebrow">Alta</span><h2>Crear negocio</h2></div>
-              </div>
+          <Dialog open={createOrganizationOpen} onOpenChange={setCreateOrganizationOpen}>
+            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Crear negocio</DialogTitle>
+                <DialogDescription>Define la organización y asigna su cuenta owner.</DialogDescription>
+              </DialogHeader>
+              {error && <p className="error-message" role="alert">{error}</p>}
               <form className="compact-form" onSubmit={createOrganization}>
                 <label>Nombre comercial<input required value={newName} onChange={(event) => setNewName(event.target.value)} /></label>
                 <label>Tipo de negocio
@@ -367,70 +386,86 @@ export default function PlatformPage() {
                   <input required type="email" value={newOwnerEmail} onChange={(event) => setNewOwnerEmail(event.target.value)} />
                 </label>
                 <p className="muted">La cuenta debe estar registrada como usuario de negocio. Las cuentas de plataforma no pueden ser owners.</p>
-                <button type="submit" disabled={busy || !businessTypes.length}>{busy ? 'Creando...' : 'Crear negocio'}</button>
+                <div className="platform-actions">
+                  <button type="button" className="btn-quiet" disabled={busy} onClick={() => setCreateOrganizationOpen(false)}>Cancelar</button>
+                  <button type="submit" disabled={busy || !businessTypes.length}>{busy ? 'Creando...' : 'Crear negocio'}</button>
+                </div>
               </form>
-            </section>
+            </DialogContent>
+          </Dialog>
 
-            <section className="panel">
-              <div className="panel-heading">
-                <div><span className="eyebrow">Configuración</span><h2>{draft ? 'Editar negocio' : 'Selecciona un negocio'}</h2></div>
-              </div>
-              {draft ? (
-                <form className="compact-form" onSubmit={updateOrganization}>
-                  <label>Nombre comercial<input required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-                  <label>Tipo de negocio
-                    <select value={draft.businessTypeId} onChange={(event) => {
-                      const type = businessTypes.find((item) => item.id === event.target.value);
-                      const availableModules = moduleNames(type?.availableModules);
-                      setDraft({
-                        ...draft,
-                        businessTypeId: event.target.value,
-                        enabledModules: moduleNames(type?.defaultModules).filter((module) => availableModules.includes(module)),
-                      });
-                    }}>
-                      {businessTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-                    </select>
-                  </label>
-                  <label>Agregar o ascender cuenta owner
-                    <input
-                      type="email"
-                      value={draft.ownerEmail}
-                      onChange={(event) => setDraft({ ...draft, ownerEmail: event.target.value })}
-                      placeholder="owner@negocio.com"
-                    />
-                  </label>
-                  <p className="muted">La cuenta debe estar registrada y no puede ser una cuenta de plataforma.</p>
-                  <fieldset className="platform-modules">
-                    <legend>Módulos habilitados</legend>
-                    {editableModules.map((module) => (
-                      <label key={module}>
-                        <input
-                          type="checkbox"
-                          checked={draft.enabledModules.includes(module)}
-                          onChange={(event) => setDraft({
-                            ...draft,
-                            enabledModules: event.target.checked
-                              ? [...draft.enabledModules, module]
-                              : draft.enabledModules.filter((item) => item !== module),
-                          })}
-                        />
-                        {moduleLabel(module)}
-                      </label>
-                    ))}
-                  </fieldset>
-                  <div className="platform-actions">
-                    <button type="submit" disabled={busy}>{busy ? 'Guardando...' : 'Guardar cambios'}</button>
-                    <button type="button" className="btn-quiet" onClick={() => setDraft(null)}>Cancelar</button>
-                  </div>
-                </form>
-              ) : <p className="muted">Usa “Editar” en el directorio para cambiar la configuración y los módulos.</p>}
-            </section>
-          </div>
+          <Dialog open={!!draft} onOpenChange={(open) => { if (!open && !busy) setDraft(null); }}>
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Editar negocio</DialogTitle>
+                <DialogDescription>Actualiza sus datos, su owner y los módulos disponibles.</DialogDescription>
+              </DialogHeader>
+              {draft && (
+                <>
+                  {error && <p className="error-message" role="alert">{error}</p>}
+                  <form className="compact-form" onSubmit={updateOrganization}>
+                    <label>Nombre comercial<input required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+                    <label>Tipo de negocio
+                      <select value={draft.businessTypeId} onChange={(event) => {
+                        const type = businessTypes.find((item) => item.id === event.target.value);
+                        const availableModules = moduleNames(type?.availableModules);
+                        setDraft({
+                          ...draft,
+                          businessTypeId: event.target.value,
+                          enabledModules: moduleNames(type?.defaultModules).filter((module) => availableModules.includes(module)),
+                        });
+                      }}>
+                        {businessTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+                      </select>
+                    </label>
+                    <label>Agregar o ascender cuenta owner
+                      <input
+                        type="email"
+                        value={draft.ownerEmail}
+                        onChange={(event) => setDraft({ ...draft, ownerEmail: event.target.value })}
+                        placeholder="owner@negocio.com"
+                      />
+                    </label>
+                    <p className="muted">La cuenta debe estar registrada y no puede ser una cuenta de plataforma.</p>
+                    <fieldset className="platform-modules">
+                      <legend>Módulos habilitados</legend>
+                      {editableModules.map((module) => (
+                        <label key={module}>
+                          <input
+                            type="checkbox"
+                            checked={draft.enabledModules.includes(module)}
+                            onChange={(event) => setDraft({
+                              ...draft,
+                              enabledModules: event.target.checked
+                                ? [...draft.enabledModules, module]
+                                : draft.enabledModules.filter((item) => item !== module),
+                            })}
+                          />
+                          {moduleLabel(module)}
+                        </label>
+                      ))}
+                    </fieldset>
+                    <div className="platform-actions">
+                      <button type="button" className="btn-quiet" disabled={busy} onClick={() => setDraft(null)}>Cancelar</button>
+                      <button type="submit" disabled={busy}>{busy ? 'Guardando...' : 'Guardar cambios'}</button>
+                    </div>
+                  </form>
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
 
           <section className="panel" id="users">
             <div className="panel-heading">
               <div><span className="eyebrow">Cuentas tenant</span><h2>Usuarios de negocio</h2></div>
-              <span className="role-badge">{users.length} usuarios</span>
+              <div className="flex items-center gap-2">
+                <span className="role-badge">{users.length} usuarios</span>
+                <button type="button" onClick={() => {
+                  setError('');
+                  setNewUser({ email: '', name: '', password: '', organizationId: '', role: 'VENDEDOR' });
+                  setCreateUserOpen(true);
+                }}>Crear usuario</button>
+              </div>
             </div>
             {loading ? <p className="loading-message">Cargando usuarios...</p> : users.length === 0 ? (
               <p className="muted">Todavía no hay usuarios de negocio.</p>
@@ -457,9 +492,13 @@ export default function PlatformPage() {
             )}
           </section>
 
-          <div className="platform-management-grid">
-            <section className="panel">
-              <div className="panel-heading"><div><span className="eyebrow">Alta</span><h2>Crear usuario</h2></div></div>
+          <Dialog open={createUserOpen} onOpenChange={setCreateUserOpen}>
+            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Crear usuario de negocio</DialogTitle>
+                <DialogDescription>Define sus credenciales y, si corresponde, su primer negocio y rol.</DialogDescription>
+              </DialogHeader>
+              {error && <p className="error-message" role="alert">{error}</p>}
               <form className="compact-form" onSubmit={createUser}>
                 <label>Nombre<input required value={newUser.name} onChange={(event) => setNewUser({ ...newUser, name: event.target.value })} /></label>
                 <label>Email<input required type="email" value={newUser.email} onChange={(event) => setNewUser({ ...newUser, email: event.target.value })} /></label>
@@ -477,55 +516,66 @@ export default function PlatformPage() {
                     </select>
                   </label>
                 )}
-                <button type="submit" disabled={busy}>{busy ? 'Creando...' : 'Crear usuario'}</button>
+                <div className="platform-actions">
+                  <button type="button" className="btn-quiet" disabled={busy} onClick={() => setCreateUserOpen(false)}>Cancelar</button>
+                  <button type="submit" disabled={busy}>{busy ? 'Creando...' : 'Crear usuario'}</button>
+                </div>
               </form>
-            </section>
+            </DialogContent>
+          </Dialog>
 
-            <section className="panel">
-              <div className="panel-heading"><div><span className="eyebrow">Mantenimiento</span><h2>{userDraft ? 'Editar usuario' : 'Selecciona un usuario'}</h2></div></div>
-              {userDraft ? (
-                <form className="compact-form" onSubmit={updateUser}>
-                  <label>Nombre<input required value={userDraft.name} onChange={(event) => setUserDraft({ ...userDraft, name: event.target.value })} /></label>
-                  <label>Email<input required type="email" value={userDraft.email} onChange={(event) => setUserDraft({ ...userDraft, email: event.target.value })} /></label>
-                  <label>Nueva contraseña (opcional)<input minLength={8} type="password" value={userDraft.password} onChange={(event) => setUserDraft({ ...userDraft, password: event.target.value })} /></label>
-                  <fieldset className="platform-memberships">
-                    <legend>Negocios y roles</legend>
-                    {userDraft.memberships.map((membership) => (
-                      <div className="platform-membership-row" key={membership.organizationId}>
-                        <span>{organizations.find((organization) => organization.id === membership.organizationId)?.name ?? 'Negocio'}</span>
-                        <select value={membership.role} onChange={(event) => setUserDraft({
-                          ...userDraft,
-                          memberships: userDraft.memberships.map((item) => item.organizationId === membership.organizationId
-                            ? { ...item, role: event.target.value as UserMembership['role'] }
-                            : item),
-                        })}>
+          <Dialog open={!!userDraft} onOpenChange={(open) => { if (!open && !busy) setUserDraft(null); }}>
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Editar usuario</DialogTitle>
+                <DialogDescription>Actualiza sus datos de acceso y membresías de negocio.</DialogDescription>
+              </DialogHeader>
+              {userDraft && (
+                <>
+                  {error && <p className="error-message" role="alert">{error}</p>}
+                  <form className="compact-form" onSubmit={updateUser}>
+                    <label>Nombre<input required value={userDraft.name} onChange={(event) => setUserDraft({ ...userDraft, name: event.target.value })} /></label>
+                    <label>Email<input required type="email" value={userDraft.email} onChange={(event) => setUserDraft({ ...userDraft, email: event.target.value })} /></label>
+                    <label>Nueva contraseña (opcional)<input minLength={8} type="password" value={userDraft.password} onChange={(event) => setUserDraft({ ...userDraft, password: event.target.value })} /></label>
+                    <fieldset className="platform-memberships">
+                      <legend>Negocios y roles</legend>
+                      {userDraft.memberships.map((membership) => (
+                        <div className="platform-membership-row" key={membership.organizationId}>
+                          <span>{organizations.find((organization) => organization.id === membership.organizationId)?.name ?? 'Negocio'}</span>
+                          <select value={membership.role} onChange={(event) => setUserDraft({
+                            ...userDraft,
+                            memberships: userDraft.memberships.map((item) => item.organizationId === membership.organizationId
+                              ? { ...item, role: event.target.value as UserMembership['role'] }
+                              : item),
+                          })}>
+                            {ORG_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
+                          </select>
+                          <button type="button" className="btn-quiet danger-action" aria-label={`Quitar ${membership.organizationId}`} onClick={() => setUserDraft({
+                            ...userDraft,
+                            memberships: userDraft.memberships.filter((item) => item.organizationId !== membership.organizationId),
+                          })}>Quitar</button>
+                        </div>
+                      ))}
+                      <div className="platform-membership-row">
+                        <select value={userDraft.newOrganizationId} onChange={(event) => setUserDraft({ ...userDraft, newOrganizationId: event.target.value })}>
+                          <option value="">Agregar negocio...</option>
+                          {organizations.filter((organization) => !userDraft.memberships.some((membership) => membership.organizationId === organization.id))
+                            .map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}
+                        </select>
+                        <select value={userDraft.newRole} onChange={(event) => setUserDraft({ ...userDraft, newRole: event.target.value as UserMembership['role'] })}>
                           {ORG_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
                         </select>
-                        <button type="button" className="btn-quiet danger-action" aria-label={`Quitar ${membership.organizationId}`} onClick={() => setUserDraft({
-                          ...userDraft,
-                          memberships: userDraft.memberships.filter((item) => item.organizationId !== membership.organizationId),
-                        })}>Quitar</button>
                       </div>
-                    ))}
-                    <div className="platform-membership-row">
-                      <select value={userDraft.newOrganizationId} onChange={(event) => setUserDraft({ ...userDraft, newOrganizationId: event.target.value })}>
-                        <option value="">Agregar negocio...</option>
-                        {organizations.filter((organization) => !userDraft.memberships.some((membership) => membership.organizationId === organization.id))
-                          .map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}
-                      </select>
-                      <select value={userDraft.newRole} onChange={(event) => setUserDraft({ ...userDraft, newRole: event.target.value as UserMembership['role'] })}>
-                        {ORG_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
-                      </select>
+                    </fieldset>
+                    <div className="platform-actions">
+                      <button type="button" className="btn-quiet" disabled={busy} onClick={() => setUserDraft(null)}>Cancelar</button>
+                      <button type="submit" disabled={busy}>{busy ? 'Guardando...' : 'Guardar usuario'}</button>
                     </div>
-                  </fieldset>
-                  <div className="platform-actions">
-                    <button type="submit" disabled={busy}>{busy ? 'Guardando...' : 'Guardar usuario'}</button>
-                    <button type="button" className="btn-quiet" onClick={() => setUserDraft(null)}>Cancelar</button>
-                  </div>
-                </form>
-              ) : <p className="muted">Selecciona “Editar” en un usuario para modificar datos y membresías.</p>}
-            </section>
-          </div>
+                  </form>
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
         </main>
       </div>
     </PlatformRoute>

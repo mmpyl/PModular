@@ -6,8 +6,8 @@ CREATE TYPE "InvoiceStatus" AS ENUM ('PENDIENTE', 'ENVIADO', 'ACEPTADO', 'RECHAZ
 
 -- CreateTable
 CREATE TABLE "invoices" (
-    "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-    "organizationId" UUID NOT NULL,
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
     "type" "InvoiceType" NOT NULL,
     "series" VARCHAR(255) NOT NULL,
     "correlation" VARCHAR(255) NOT NULL,
@@ -31,7 +31,7 @@ CREATE TABLE "invoices" (
     "notes" TEXT,
     "internalNotes" TEXT,
     "issuedBy" VARCHAR(255) NOT NULL,
-    "saleId" UUID,
+    "saleId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 

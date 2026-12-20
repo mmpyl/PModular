@@ -314,8 +314,8 @@ export class WarehousesService {
         {
           referenceType: 'STOCK_TRANSFER',
           referenceId: transfer.id,
-          notes: `Transfer from ${transfer.fromWarehouse.name}: ${transfer.transferNumber}`,
-          batchNumber: item.batchNumber,
+          notes: `Transfer from warehouse ${transfer.fromWarehouseId}: ${transfer.transferNumber}`,
+          batchNumber: item.batchNumber ?? undefined,
         },
       );
 

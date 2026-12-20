@@ -9,6 +9,8 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { toast } from 'sonner';
+import { confirmDialog } from '@/components/composite/ConfirmDialog';
 import {
   Table,
   TableBody,
@@ -48,18 +50,17 @@ type PlatformOrganization = {
 export default function PlatformOrganizationDetailPage() {
   const router = useRouter();
   const params = useParams();
-  const { token } = useAuth();
+  useAuth();
   const queryClient = useQueryClient();
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
 
   const orgId = params.id as string;
 
   const { data, isLoading, error } = useQuery<PlatformOrganization>({
     queryKey: ['platform', 'organization', orgId],
     queryFn: async () => {
-      return apiFetch<PlatformOrganization>(`/platform/organizations/${orgId}`, {
-        token: token ?? undefined,
-      });
+      return apiFetch<PlatformOrganization>(`/platform/organizations/${orgId}`);
     },
     enabled: !!orgId,
   });
@@ -68,7 +69,6 @@ export default function PlatformOrganizationDetailPage() {
     mutationFn: async () => {
       return apiFetch(`/platform/organizations/${orgId}/suspend`, {
         method: 'PATCH',
-        token: token ?? undefined,
       });
     },
     onSuccess: () => {
@@ -81,7 +81,6 @@ export default function PlatformOrganizationDetailPage() {
     mutationFn: async () => {
       return apiFetch(`/platform/organizations/${orgId}/reactivate`, {
         method: 'PATCH',
-        token: token ?? undefined,
       });
     },
     onSuccess: () => {
@@ -91,28 +90,43 @@ export default function PlatformOrganizationDetailPage() {
   });
 
   const handleSuspend = async () => {
-    if (!confirm('¿Estás seguro de suspender esta organización? Esta acción impedirá el acceso de todos sus miembros.')) {
-      return;
-    }
+    const confirmed = await confirmDialog({
+      title: '¿Suspender esta organización?',
+      description: 'Se impedirá temporalmente el acceso de todos sus miembros.',
+      confirmLabel: 'Suspender',
+      destructive: true,
+    });
+    if (!confirmed) return;
     setActionLoading('suspend');
+    setActionError('');
     try {
       await suspendMutation.mutateAsync();
-    } catch (e) {
-      console.error('Error al suspender:', e);
+      toast.success('Organización suspendida.');
+    } catch (caughtError) {
+      const message = caughtError instanceof Error ? caughtError.message : 'No se pudo suspender la organización.';
+      setActionError(message);
+      toast.error(message);
     } finally {
       setActionLoading(null);
     }
   };
 
   const handleReactivate = async () => {
-    if (!confirm('¿Estás seguro de reactivar esta organización?')) {
-      return;
-    }
+    const confirmed = await confirmDialog({
+      title: '¿Reactivar esta organización?',
+      description: 'Sus miembros volverán a poder acceder al negocio.',
+      confirmLabel: 'Reactivar',
+    });
+    if (!confirmed) return;
     setActionLoading('reactivate');
+    setActionError('');
     try {
       await reactivateMutation.mutateAsync();
-    } catch (e) {
-      console.error('Error al reactivar:', e);
+      toast.success('Organización reactivada.');
+    } catch (caughtError) {
+      const message = caughtError instanceof Error ? caughtError.message : 'No se pudo reactivar la organización.';
+      setActionError(message);
+      toast.error(message);
     } finally {
       setActionLoading(null);
     }
@@ -178,6 +192,7 @@ export default function PlatformOrganizationDetailPage() {
             )}
           </div>
         </header>
+        {actionError && <p className="text-sm text-destructive" role="alert">{actionError}</p>}
 
         {/* Estado */}
         <Card>

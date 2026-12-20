@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { SalesService } from './sales.service';
 
 describe('SalesService', () => {
-  const service = new SalesService({} as any, {} as any, {} as any);
+  const service = new SalesService({} as any, {} as any, {} as any, {} as any);
 
   it('calcula impuesto y descuento global sin duplicar descuentos de línea', () => {
     const result = (service as any).calculateTotals([

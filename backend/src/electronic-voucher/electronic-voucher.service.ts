@@ -58,7 +58,7 @@ export class ElectronicVoucherService {
     }
 
     // Un comprobante solo puede emitirse sobre una venta ya cerrada/completada.
-    const CLOSED_STATUSES: string[] = [SaleStatus.COMPLETADA];
+    const CLOSED_STATUSES: string[] = [SaleStatus.COMPLETADA, 'CERRADA'];
     if (!CLOSED_STATUSES.includes(sale.status as string)) {
       throw new BadRequestException('La venta debe estar cerrada para generar comprobante');
     }
@@ -156,7 +156,7 @@ export class ElectronicVoucherService {
       throw new BadRequestException(`El comprobante está en estado ${invoice.status}, no puede ser enviado`);
     }
 
-    const fiscalSettings = invoice.sale.organization.fiscalSettings;
+    const fiscalSettings = invoice.sale?.organization.fiscalSettings;
     if (!fiscalSettings) {
       throw new BadRequestException('Configuración fiscal no encontrada');
     }
@@ -168,7 +168,7 @@ export class ElectronicVoucherService {
     });
 
     // Determinar proveedor PSE
-    const providerType = this.getProviderType(fiscalSettings.pseProvider);
+    const providerType = this.getProviderType(fiscalSettings.pseProvider ?? undefined);
     const provider = this.pseProviderFactory.getProvider(providerType);
 
     // Construir payload para el proveedor
@@ -560,11 +560,13 @@ export class ElectronicVoucherService {
       this.prisma.invoice.groupBy({
         by: ['status'],
         where: { organizationId },
+        orderBy: { status: 'asc' },
         _count: { _all: true },
       }),
       this.prisma.invoice.groupBy({
         by: ['type'],
         where: { organizationId },
+        orderBy: { type: 'asc' },
         _count: { _all: true },
       }),
       this.prisma.invoice.aggregate({
@@ -574,8 +576,8 @@ export class ElectronicVoucherService {
     ]);
 
     return {
-      byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s._count._all])),
-      byType: Object.fromEntries(byType.map((t) => [t.type, t._count._all])),
+      byStatus: Object.fromEntries(byStatus.map((s) => [s.status, typeof s._count === 'object' ? s._count._all ?? 0 : 0])),
+      byType: Object.fromEntries(byType.map((t) => [t.type, typeof t._count === 'object' ? t._count._all ?? 0 : 0])),
       acceptedTotal: totalAmount._sum.total ?? 0,
     };
   }
@@ -631,7 +633,7 @@ export class ElectronicVoucherService {
           true
         ),
         "updatedAt" = CURRENT_TIMESTAMP
-        WHERE "organizationId" = ${organizationId}::uuid
+        WHERE "organizationId" = ${organizationId}::text
         RETURNING "ultimosCorrelativos" AS "ultimosCorrelativos"
       `;
 
@@ -640,7 +642,8 @@ export class ElectronicVoucherService {
       }
 
       const current = rows[0].ultimosCorrelativos as Record<string, number>;
-      return Number(current?.[serie]);
+      const next = current?.[serie] ?? Object.values(current ?? {})[0];
+      return Number(next);
     });
 
     if (!nextValue || Number.isNaN(nextValue)) {

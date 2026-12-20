@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import { Batch, StockMovement, BatchStatus, MovementType, MovementReason, InventoryItem } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 
 interface CreateStockMovementDto {
   productId: string;
@@ -48,6 +49,9 @@ export class StockMovementService {
     performedBy: string,
     options?: AdjustStockOptions,
   ): Promise<StockAdjustmentResult> {
+    if (!Number.isFinite(quantityDelta) || quantityDelta === 0) {
+      throw new BadRequestException('Stock adjustment quantity must be a non-zero number');
+    }
     return this.prisma.$transaction((tx) =>
       this.adjustStockInTransaction(
         tx,
@@ -116,10 +120,21 @@ export class StockMovementService {
 
       let batch: Batch | null = null;
       let finalBatchId = providedBatchId;
+      const movementAllocations: { batchId: string | null; quantity: number }[] = [];
 
       // Manejar lote
       if (isPositive && batchNumber) {
-        // Para ingresos con número de lote, crear o actualizar lote
+        const existingBatch = await tx.batch.findUnique({
+          where: {
+            productId_batchNumber_organizationId: {
+              productId,
+              batchNumber,
+              organizationId,
+            },
+          },
+        });
+        const canReactivate = existingBatch?.status === BatchStatus.AGOTADO
+          && (!existingBatch.expirationDate || existingBatch.expirationDate >= new Date());
         const upsertedBatch = await tx.batch.upsert({
           where: {
             productId_batchNumber_organizationId: {
@@ -133,6 +148,7 @@ export class StockMovementService {
             initialQuantity: { increment: quantity },
             ...(unitCost ? { unitCost } : {}),
             ...(expirationDate ? { expirationDate } : {}),
+            ...(canReactivate ? { status: BatchStatus.ACTIVO } : {}),
           },
           create: {
             productId,
@@ -150,10 +166,10 @@ export class StockMovementService {
         });
         batch = upsertedBatch;
         finalBatchId = upsertedBatch.id;
+        movementAllocations.push({ batchId: upsertedBatch.id, quantity });
       } else if (finalBatchId) {
-        // Para egresos o ingresos con batchId existente
-        const foundBatch = await tx.batch.findUnique({
-          where: { id: finalBatchId },
+        const foundBatch = await tx.batch.findFirst({
+          where: { id: finalBatchId, productId, organizationId },
         });
 
         if (!foundBatch) {
@@ -176,6 +192,9 @@ export class StockMovementService {
         let newStatus = foundBatch.status;
         if (newQuantity <= 0) {
           newStatus = BatchStatus.AGOTADO;
+        } else if (isPositive && foundBatch.status === BatchStatus.AGOTADO
+          && (!foundBatch.expirationDate || foundBatch.expirationDate >= new Date())) {
+          newStatus = BatchStatus.ACTIVO;
         } else if (foundBatch.expirationDate && foundBatch.expirationDate < new Date()) {
           newStatus = BatchStatus.VENCIDO;
         }
@@ -188,58 +207,97 @@ export class StockMovementService {
             ...(unitCost && isPositive ? { unitCost } : {}),
           },
         });
+        movementAllocations.push({ batchId: finalBatchId, quantity });
+      } else if (isPositive) {
+        const generatedBatchNumber = `MOV-${randomUUID()}`;
+        const createdBatch = await tx.batch.create({
+          data: {
+            productId,
+            organizationId,
+            batchNumber: generatedBatchNumber,
+            serialNumber: null,
+            manufacturingDate: null,
+            expirationDate: expirationDate || null,
+            status: BatchStatus.ACTIVO,
+            initialQuantity: quantity,
+            currentQuantity: quantity,
+            unitCost: unitCost || 0,
+            location: null,
+          },
+        });
+        batch = createdBatch;
+        finalBatchId = createdBatch.id;
+        movementAllocations.push({ batchId: createdBatch.id, quantity });
       } else if (!isPositive) {
-        // Para egresos sin batchId específico, usar FIFO
-        const oldestBatch = await tx.batch.findFirst({
+        // Consume lots in FIFO order so a movement can use stock spread across lots.
+        const availableBatches = await tx.batch.findMany({
           where: {
             productId,
             organizationId,
-            currentQuantity: { gte: quantity },
+            currentQuantity: { gt: 0 },
             status: 'ACTIVO',
           },
           orderBy: { expirationDate: 'asc' },
         });
 
-        if (!oldestBatch) {
+        const availableQuantity = availableBatches.reduce(
+          (sum: number, item: Batch) => sum + Number(item.currentQuantity),
+          0,
+        );
+        if (availableQuantity < quantity) {
           throw new BadRequestException(
             `Insufficient stock for product ${productId}. Required: ${quantity}`,
           );
         }
 
-        finalBatchId = oldestBatch.id;
-        batch = oldestBatch;
-
-        const newQuantity = Number(oldestBatch.currentQuantity) - quantity;
-        let newStatus = oldestBatch.status;
-        if (newQuantity <= 0) {
-          newStatus = BatchStatus.AGOTADO;
+        let remaining = quantity;
+        for (const availableBatch of availableBatches) {
+          if (remaining <= 0) break;
+          const batchQuantity = Number(availableBatch.currentQuantity);
+          const quantityFromBatch = Math.min(batchQuantity, remaining);
+          const newQuantity = batchQuantity - quantityFromBatch;
+          const updatedBatch = await tx.batch.update({
+            where: { id: availableBatch.id },
+            data: {
+              currentQuantity: newQuantity,
+              ...(newQuantity <= 0 ? { status: BatchStatus.AGOTADO } : {}),
+            },
+          });
+          movementAllocations.push({
+            batchId: updatedBatch.id,
+            quantity: quantityFromBatch,
+          });
+          if (movementAllocations.length === 1) {
+            finalBatchId = updatedBatch.id;
+            batch = updatedBatch;
+          } else {
+            finalBatchId = null;
+            batch = null;
+          }
+          remaining -= quantityFromBatch;
         }
-
-        batch = await tx.batch.update({
-          where: { id: finalBatchId },
-          data: {
-            currentQuantity: newQuantity,
-            status: newStatus as BatchStatus,
-          },
-        });
       }
 
-      // Crear el movimiento de stock
-      const movement = await tx.stockMovement.create({
-        data: {
-          organizationId,
-          productId,
-          type: isPositive ? MovementType.INGRESO : MovementType.SALIDA,
-          reason,
-          quantity,
-          isPositive,
-          batchId: finalBatchId,
-          referenceType,
-          referenceId,
-          notes,
-          performedBy,
-        },
-      });
+      // A split FIFO issue needs one movement per lot to retain exact traceability.
+      const movements: StockMovement[] = [];
+      for (const allocation of movementAllocations) {
+        movements.push(await tx.stockMovement.create({
+          data: {
+            organizationId,
+            productId,
+            type: isPositive ? MovementType.INGRESO : MovementType.SALIDA,
+            reason,
+            quantity: allocation.quantity,
+            isPositive,
+            batchId: allocation.batchId,
+            referenceType,
+            referenceId,
+            notes,
+            performedBy,
+          },
+        }));
+      }
+      const movement = movements[0];
 
       // Recalcular inventario desde lotes activos (única fuente de verdad)
       inventoryItem = await this.recalculateInventoryInTransaction(tx, productId, organizationId);

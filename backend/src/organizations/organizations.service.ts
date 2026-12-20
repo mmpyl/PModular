@@ -1,21 +1,40 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma.service";
 import { ModuleCatalogService } from "../module-catalog/module-catalog.service";
-
-export interface CreateOrganizationDto {
-  name: string;
-  businessTypeId: string;
-  settings?: Record<string, any>;
-}
+import { Prisma } from '@prisma/client';
 
 export interface BusinessSettingsDto {
   currency: string;
   timezone: string;
   defaultTaxRate: number;
+}
+
+export interface CreatePlatformOrganizationData {
+  name: string;
+  businessTypeId: string;
+  ownerEmail: string;
+  enabledModules?: string[];
+  settings?: Record<string, unknown>;
+}
+
+export interface UpdatePlatformOrganizationData {
+  name?: string;
+  businessTypeId?: string;
+  ownerEmail?: string;
+  enabledModules?: string[];
+  settings?: Record<string, unknown>;
+}
+
+export interface CreateOrganizationDto {
+  name: string;
+  businessTypeId: string;
+  enabledModules?: string[];
+  settings?: Record<string, any>;
 }
 
 @Injectable()
@@ -116,7 +135,7 @@ export class OrganizationsService {
           name: data.name,
           businessTypeId: data.businessTypeId,
           enabledModules,
-          settings: data.settings ?? {},
+          settings: (data.settings ?? {}) as Prisma.InputJsonValue,
         },
         include: { businessType: true },
       });
@@ -215,7 +234,7 @@ export class OrganizationsService {
     return this.prisma.$transaction(async (tx) => {
       const organization = await tx.organization.update({
         where: { id },
-        data: organizationData,
+        data: organizationData as Prisma.OrganizationUpdateInput,
         include: { businessType: true },
       });
 
@@ -236,6 +255,14 @@ export class OrganizationsService {
       throw new BadRequestException(
         "Uno o más módulos no existen en el catálogo",
       );
+    }
+  }
+
+  private validateEnabledModules(enabledModules: string[], businessType: { availableModules?: unknown }) {
+    this.assertValidModules(enabledModules);
+    const available = businessType.availableModules as string[] | undefined;
+    if (available && enabledModules.some((key) => !available.includes(key))) {
+      throw new BadRequestException('Uno o más módulos no están disponibles para este tipo de negocio');
     }
   }
 

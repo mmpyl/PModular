@@ -5,6 +5,8 @@ import { OwnerHeader, OwnerShell } from '@/components/OwnerShell';
 import { RequireRole } from '@/components/RequireRole';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiError, apiFetch } from '@/lib/api';
+import { confirmDialog } from '@/components/composite/ConfirmDialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 type Supplier = { id: string; name: string; taxId?: string | null };
 type Product = {
@@ -136,6 +138,7 @@ export default function PurchaseOrdersPage() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const selectedOrderId = selected?.id;
 
   const load = useCallback(async () => {
     if (!token || !organizationId) return;
@@ -153,8 +156,8 @@ export default function PurchaseOrdersPage() {
       setOrders(orderRows);
       setSuppliers(supplierRows);
       setProducts(productRows);
-      if (selected) {
-        const refreshed = orderRows.find((order) => order.id === selected.id);
+      if (selectedOrderId) {
+        const refreshed = orderRows.find((order) => order.id === selectedOrderId);
         if (refreshed) setSelected(refreshed);
       }
     } catch (caughtError) {
@@ -162,7 +165,7 @@ export default function PurchaseOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, organizationId, filterStatus, filterSupplier, selected?.id]);
+  }, [token, organizationId, filterStatus, filterSupplier, selectedOrderId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -297,6 +300,16 @@ export default function PurchaseOrdersPage() {
     }
   }
 
+  async function confirmCancelOrder(order: Order) {
+    const confirmed = await confirmDialog({
+      title: `¿Cancelar la orden ${order.orderNumber}?`,
+      description: 'La orden quedará cancelada y no podrá continuar con la recepción.',
+      confirmLabel: 'Cancelar orden',
+      destructive: true,
+    });
+    if (confirmed) await changeStatus(order, 'CANCELADA');
+  }
+
   function startReceive(order: Order) {
     setSelected(order);
     setDraft(null);
@@ -351,7 +364,14 @@ export default function PurchaseOrdersPage() {
   }
 
   async function deleteDraft(order: Order) {
-    if (!token || !organizationId || !window.confirm(`¿Eliminar el borrador ${order.orderNumber}?`)) return;
+    if (!token || !organizationId) return;
+    const confirmed = await confirmDialog({
+      title: `¿Eliminar el borrador ${order.orderNumber}?`,
+      description: 'Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar borrador',
+      destructive: true,
+    });
+    if (!confirmed) return;
     setBusy(true);
     try {
       await apiFetch(`/purchase-orders/${order.id}`, { method: 'DELETE', token, organizationId });
@@ -417,11 +437,13 @@ export default function PurchaseOrdersPage() {
       </section>
 
       {draft && (
-        <section className="panel purchase-editor">
-          <div className="panel-heading">
-            <div><span className="eyebrow">{draft.id ? 'Borrador' : 'Nueva orden'}</span><h2>{draft.id ? `Editar ${selected?.orderNumber ?? 'borrador'}` : 'Registrar compra'}</h2></div>
-            <button type="button" className="btn-quiet" onClick={() => setDraft(null)}>Cerrar</button>
-          </div>
+        <Dialog open onOpenChange={(open) => { if (!open && !busy) setDraft(null); }}>
+          <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{draft.id ? `Editar ${selected?.orderNumber ?? 'borrador'}` : 'Registrar compra'}</DialogTitle>
+              <DialogDescription>Completa la orden, sus partidas y revisa el total antes de guardar.</DialogDescription>
+            </DialogHeader>
+            {error && <p className="error-message" role="alert">{error}</p>}
           <form className="purchase-form" onSubmit={saveOrder}>
             <div className="purchase-form-grid">
               <label>Proveedor<select required value={draft.supplierId} onChange={(event) => setDraft({ ...draft, supplierId: event.target.value })}><option value="">Seleccionar proveedor...</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
@@ -471,11 +493,12 @@ export default function PurchaseOrdersPage() {
             </div>
             <div className="platform-actions">
               <button type="submit" disabled={busy || !suppliers.length || !products.length}>{busy ? 'Guardando...' : draft.id ? 'Guardar borrador' : 'Crear borrador'}</button>
-              <button type="button" className="btn-quiet" onClick={() => setDraft(null)}>Cancelar</button>
+              <button type="button" className="btn-quiet" disabled={busy} onClick={() => setDraft(null)}>Cancelar</button>
             </div>
           </form>
           {(!suppliers.length || !products.length) && <p className="muted">Para crear una orden necesitas al menos un proveedor y un producto activos.</p>}
-        </section>
+          </DialogContent>
+        </Dialog>
       )}
 
       {selected && !draft && (
@@ -488,7 +511,7 @@ export default function PurchaseOrdersPage() {
               {selected.status === 'BORRADOR' && canEdit && <button type="button" className="btn-quiet" onClick={() => void changeStatus(selected, 'ENVIADA')}>Marcar enviada</button>}
               {selected.status === 'ENVIADA' && canEdit && <button type="button" className="btn-quiet" onClick={() => void changeStatus(selected, 'CONFIRMADA')}>Confirmar</button>}
               {['BORRADOR', 'ENVIADA', 'CONFIRMADA', 'PARCIALMENTE_RECIBIDA'].includes(selected.status) && canEdit && <button type="button" className="btn-quiet danger-action" disabled={busy} onClick={() => {
-                if (window.confirm(`¿Cancelar la orden ${selected.orderNumber}?`)) void changeStatus(selected, 'CANCELADA');
+                void confirmCancelOrder(selected);
               }}>Cancelar orden</button>}
               {selected.status === 'BORRADOR' && canDelete && <button type="button" className="btn-quiet danger-action" onClick={() => void deleteDraft(selected)}>Eliminar borrador</button>}
               <button type="button" className="btn-quiet" onClick={() => { setSelected(null); setReceiveDraft(null); }}>Cerrar detalle</button>

@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrgRole, Prisma, User } from '@prisma/client';
+import { OrgRole, PlatformRole, Prisma, User } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UsersRepository } from './repositories/users.repository';
@@ -90,6 +90,12 @@ export class UsersService {
       await this.usersRepository.syncMemberships(id, data.memberships);
     }
     return this.findBusinessUser(id);
+  }
+
+  async assignPlatformRole(userId: string, role: PlatformRole | null, _currentUserId: string) {
+    const user = await this.usersRepository.findById(userId);
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    return this.usersRepository.update(userId, { platformRole: role });
   }
 
   async deleteBusinessUser(id: string) {

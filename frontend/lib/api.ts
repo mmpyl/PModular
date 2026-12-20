@@ -6,7 +6,9 @@
  * Ya NO existe un token global en memoria de JS (setAuthToken/getAuthToken fueron eliminados).
  */
 
-export type ApiOptions = RequestInit & { organizationId?: string };
+const API_URL = '/api/proxy';
+
+export type ApiOptions = RequestInit & { organizationId?: string; token?: string };
 
 export class ApiError extends Error {
   status: number;
@@ -53,6 +55,15 @@ export type Membership = {
   };
 };
 
+export type UserProfile = {
+  userId: string;
+  email: string;
+  displayName: string;
+  avatarUrl: string | null;
+  theme: 'system' | 'light' | 'dark';
+  role: Membership['role'];
+};
+
 /**
  * Sesión devuelta por el BFF: NUNCA incluye accessToken ni ningún JWT.
  * Es lo que devuelve POST /api/auth/login y GET /api/auth/session.
@@ -69,14 +80,13 @@ export type SessionResponse = {
 export type AuthResponse = SessionResponse;
 
 export async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
-  const { token, organizationId, headers, ...init } = options;
+  const { organizationId, token: _legacyToken, headers, ...init } = options;
   const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
     credentials: 'include',
     headers: {
       ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(organizationId ? { 'X-Org-Id': organizationId } : {}),
       ...headers,
     },

@@ -92,7 +92,7 @@ export class InventoryController {
     @Query('threshold') threshold?: string,
   ) {
     const organizationId = req.organizationId;
-    const thresholdNum = threshold ? parseInt(threshold, 10) : 10;
+    const thresholdNum = threshold ? parseFloat(threshold) : undefined;
     return this.inventoryService.getLowStockItems(organizationId, thresholdNum);
   }
 

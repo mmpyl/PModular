@@ -59,7 +59,7 @@ export class BusinessEntitiesService {
           select: {
             id: true,
             orderNumber: true,
-            totalAmount: true,
+            total: true,
             status: true,
             createdAt: true,
           },
@@ -69,8 +69,8 @@ export class BusinessEntitiesService {
         sales: {
           select: {
             id: true,
-            invoiceNumber: true,
-            totalAmount: true,
+            saleNumber: true,
+            total: true,
             status: true,
             createdAt: true,
           },
@@ -87,11 +87,11 @@ export class BusinessEntitiesService {
     // Calcular saldo pendiente basado en compras y ventas
     const totalPurchases = entity.purchaseOrders
       .filter(po => po.status === 'COMPLETADA')
-      .reduce((sum, po) => sum + Number(po.totalAmount), 0);
+      .reduce((sum, po) => sum + Number(po.total), 0);
 
     const totalSales = entity.sales
-      .filter(sale => sale.status === 'COMPLETADA' || sale.status === 'PENDIENTE_PAGO')
-      .reduce((sum, sale) => sum + Number(sale.totalAmount), 0);
+      .filter(sale => sale.status === 'COMPLETADA')
+      .reduce((sum, sale) => sum + Number(sale.total), 0);
 
     return {
       ...entity,
@@ -140,7 +140,7 @@ export class BusinessEntitiesService {
         supplierId: id,
         status: 'COMPLETADA',
       },
-      select: { totalAmount: true },
+      select: { total: true },
     });
 
     // Obtener todas las ventas completadas o pendientes de pago
@@ -148,13 +148,13 @@ export class BusinessEntitiesService {
       where: {
         organizationId,
         customerId: id,
-        status: { in: ['COMPLETADA', 'PENDIENTE_PAGO'] },
+        status: 'COMPLETADA',
       },
-      select: { totalAmount: true },
+      select: { total: true },
     });
 
-    const totalPurchases = purchases.reduce((sum, p) => sum + Number(p.totalAmount), 0);
-    const totalSales = sales.reduce((sum, s) => sum + Number(s.totalAmount), 0);
+    const totalPurchases = purchases.reduce((sum, p) => sum + Number(p.total), 0);
+    const totalSales = sales.reduce((sum, s) => sum + Number(s.total), 0);
 
     // Saldo positivo = cliente debe (ventas > compras)
     const newBalance = totalSales - totalPurchases;

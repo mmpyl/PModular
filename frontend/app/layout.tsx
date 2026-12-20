@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { QueryProvider } from '@/lib/providers/QueryProvider';
+import { ConfirmDialogHost } from '@/components/composite/ConfirmDialog';
+import { Toaster } from 'sonner';
 import './globals.css';
 
 // Inter cargado localmente con next/font (sin @import de Google Fonts).
@@ -31,7 +33,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className={inter.className}>
         <QueryProvider>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            {children}
+            <ConfirmDialogHost />
+            <Toaster position="top-right" richColors closeButton />
+          </AuthProvider>
         </QueryProvider>
       </body>
     </html>

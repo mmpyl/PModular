@@ -12,43 +12,18 @@ Base modular para aplicaciones enterprise con NestJS, Next.js App Router, Postgr
 
 ### Ejecución local
 
-Requisitos previos:
-- Node.js 20+
-- PostgreSQL activo
-- Base de datos creada para PModular
+Requisitos previos: Node.js 20+, npm y PostgreSQL activo con una base de datos creada para PModular.
 
-1. **Configura variables de entorno:**
+En Windows, ejecuta `deploy-dev.cmd` desde la raíz. La primera vez crea los archivos de entorno y se detiene para que configures `backend/.env` y `frontend/.env.local`; vuelve a ejecutarlo después. El lanzador instala dependencias si faltan, genera Prisma Client, aplica migraciones pendientes y abre una terminal para cada aplicación.
 
-```bash
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env.local
-```
-
-2. **Instala dependencias:**
+También puedes seguir los pasos manuales:
 
 ```bash
 npm install
-```
-
-3. **Genera Prisma Client y aplica migraciones:**
-
-```bash
 npm run prisma:generate
 npm run prisma:migrate:deploy
-```
-
-4. **Construye el proyecto:**
-
-```bash
-npm run build
-```
-
-5. **Inicia las aplicaciones:**
-
-```bash
 # Terminal 1 - Backend
 npm run dev:backend
-
 # Terminal 2 - Frontend
 npm run dev:frontend
 ```
@@ -104,11 +79,29 @@ SHADOW_DATABASE_URL=postgresql://... npm run prisma:migrations:check -w backend
 - `CORS_ORIGIN`: Orígenes permitidos (separados por coma)
 
 **Frontend (`frontend/.env.local`):**
+- `JWT_SECRET`: El mismo secreto que `backend/.env`; lo usa el BFF para verificar la cookie httpOnly de sesión.
 - `NEXT_PUBLIC_API_URL`: URL de la API backend
 
 ---
 
-## 🐳 Ejecución con Docker
+## 🚀 Despliegue en producción con Docker Compose
+
+Requiere Docker Engine con Docker Compose v2. El despliegue construye frontend y backend, inicia PostgreSQL con volumen persistente, espera a que la base esté lista y aplica las migraciones Prisma al iniciar el backend.
+
+1. Copia `.env.production.example` a `.env.production` y configura todos los valores. Usa secretos distintos para cada instalación; genera valores con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. `NUBEFACT_ENCRYPTION_KEY` debe tener 64 caracteres hexadecimales. Usa una contraseña PostgreSQL segura y URL-encoded si contiene caracteres especiales, y mantén `DATABASE_URL` sincronizada.
+2. Configura `NEXT_PUBLIC_API_URL` con la URL pública de la API y `CORS_ORIGIN` con el origen público de la web. Estos orígenes deben corresponder a los dominios reales; `NEXT_PUBLIC_API_URL` se incorpora en el build del frontend, así que los cambios requieren reconstruirlo.
+3. En Windows ejecuta `deploy-prod.cmd`; en Linux/macOS, desde la raíz, ejecuta:
+
+   ```bash
+   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+   ```
+
+4. Comprueba el estado con `docker compose --env-file .env.production -f docker-compose.prod.yml ps` y los registros con `docker compose --env-file .env.production -f docker-compose.prod.yml logs -f`.
+5. Para detener en Windows ejecuta `stop-prod.cmd`; en otros sistemas ejecuta el mismo comando Compose con `down`. No uses `down -v` salvo que quieras eliminar permanentemente los datos de PostgreSQL y los archivos subidos.
+
+Los puertos configurados en `API_PORT` y `WEB_PORT` se enlazan solo a localhost; configura un proxy inverso en el mismo servidor para publicar los dominios con TLS. No expongas PostgreSQL a Internet. Conserva respaldos de los volúmenes `postgres-data` y `uploads-data`; perder `NUBEFACT_ENCRYPTION_KEY` impide descifrar tokens guardados.
+
+## 🐳 Ejecución manual con Docker
 
 ### Backend
 

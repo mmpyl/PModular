@@ -4,6 +4,8 @@ import { FormEvent, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { ApiError } from '@/lib/api';
 import { loginSchema, type LoginFormData } from '@/features/schemas/login-schema';
 import { Button } from '@/components/ui/button';
@@ -36,7 +38,7 @@ export default function LoginPage() {
 
   const onSubmit = async (data: LoginFormData) => {
     try {
-      const session = await login({ email, password });
+      const session = await login({ email: data.email, password: data.password });
       router.replace(session.organizationId ? '/dashboard' : '/select-organization');
     } catch (caughtError) {
       if (caughtError instanceof ApiError) {
@@ -52,14 +54,13 @@ export default function LoginPage() {
       <span className="eyebrow">PModular</span>
       <h1>Iniciar sesión</h1>
       <p>Bienvenido de nuevo. Ingresa tus credenciales para continuar.</p>
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit(onSubmit)}>
         <label>
           Email
           <input
             required
             type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            {...register('email')}
             placeholder="email@empresa.com"
           />
         </label>
@@ -69,12 +70,15 @@ export default function LoginPage() {
             required
             minLength={8}
             type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            {...register('password')}
             placeholder="Contraseña"
           />
         </label>
-        {error && <p className="error-message" role="alert">{error}</p>}
+        {(submitError || errors.email || errors.password) && (
+          <p className="error-message" role="alert">
+            {submitError || errors.email?.message || errors.password?.message}
+          </p>
+        )}
         <button type="submit" disabled={isSubmitting}>
           {isSubmitting ? 'Validando...' : 'Entrar'}
         </button>

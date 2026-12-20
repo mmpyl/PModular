@@ -4,13 +4,13 @@ import { Type } from 'class-transformer';
 
 export class CreateInvoiceDto {
   @IsEnum(InvoiceType)
-  type: InvoiceType;
+  type!: InvoiceType;
 
   @IsString()
-  series: string;
+  series!: string;
 
   @IsString()
-  correlation: string;
+  correlation!: string;
 
   @IsString()
   @IsOptional()
@@ -26,23 +26,23 @@ export class CreateInvoiceDto {
 
   @IsNumber()
   @Min(0)
-  subtotal: number;
+  subtotal!: number;
 
   @IsNumber()
   @Min(0)
-  taxRate: number;
+  taxRate!: number;
 
   @IsNumber()
   @Min(0)
-  taxAmount: number;
+  taxAmount!: number;
 
   @IsNumber()
   @Min(0)
-  discount: number;
+  discount!: number;
 
   @IsNumber()
   @Min(0)
-  total: number;
+  total!: number;
 
   @IsString()
   @IsOptional()
@@ -63,7 +63,7 @@ export class CreateInvoiceDto {
 
 export class UpdateInvoiceStatusDto {
   @IsEnum(['PENDIENTE', 'ENVIADO', 'ACEPTADO', 'RECHAZADO', 'ANULADO'])
-  status: string;
+  status!: string;
 
   @IsString()
   @IsOptional()
@@ -88,15 +88,15 @@ export class UpdateInvoiceStatusDto {
 
 export class SendInvoiceToSunatDto {
   @IsString()
-  organizationId: string;
+  organizationId!: string;
 
   @IsString()
-  invoiceId: string;
+  invoiceId!: string;
 }
 
 export class CancelInvoiceDto {
   @IsString()
-  motivoAnulacion: string;
+  motivoAnulacion!: string;
 
   @IsString()
   @IsOptional()

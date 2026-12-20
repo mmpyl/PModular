@@ -20,7 +20,7 @@ export default function PlatformLoginPage() {
     setIsSubmitting(true);
     try {
       await platformLogin({ email, password });
-      router.replace('/platform');
+      router.replace('/platform/dashboard');
     } catch (caughtError) {
       setError(caughtError instanceof ApiError ? caughtError.message : 'No se pudo iniciar sesión');
     } finally {

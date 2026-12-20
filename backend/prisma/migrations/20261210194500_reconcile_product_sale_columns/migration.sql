@@ -1,0 +1,5 @@
+ALTER TABLE "products"
+  ADD COLUMN IF NOT EXISTS "lowStockThreshold" DECIMAL(10,2) NOT NULL DEFAULT 10;
+
+ALTER TABLE "sales"
+  ADD COLUMN IF NOT EXISTS "promotionsApplied" JSONB;

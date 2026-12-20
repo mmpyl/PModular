@@ -1,27 +1,10 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { OwnerHeader, OwnerShell } from '@/components/OwnerShell';
 import { RequireRole } from '@/components/RequireRole';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  useInventory,
-  useUpdateInventory,
-  useProducts,
-} from '@/features/hooks';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { apiFetch, ApiError } from '@/lib/api';
 
 type InventoryItem = {
   id: string;
@@ -29,16 +12,16 @@ type InventoryItem = {
   reserved: number | string;
   averageCost: number | string;
   productId: string;
-  product: { id: string; name: string; sku?: string | null; category?: { name: string } | null; unit?: { name: string; symbol?: string | null } | null };
+  product: { id: string; name: string; sku?: string | null; lowStockThreshold?: number | string | null; category?: { name: string } | null; unit?: { name: string; symbol?: string | null } | null };
 };
-type ProductReference = { id: string; name: string; sku?: string | null; isActive: boolean; category?: { name: string } | null; unit?: { name: string; symbol?: string | null } | null };
+type ProductReference = { id: string; name: string; sku?: string | null; lowStockThreshold?: number | string | null; isActive: boolean; category?: { name: string } | null; unit?: { name: string; symbol?: string | null } | null };
 type StockMovement = { id: string; type: string; reason: string; quantity: number | string; isPositive: boolean; createdAt: string; notes?: string | null; product: { name: string; sku?: string | null } };
 type AlertBatch = { id: string; batchNumber: string; currentQuantity: number | string; expirationDate?: string | null; product: { name: string; sku?: string | null } };
 const WRITE_ROLES = ['OWNER', 'ADMIN', 'INVENTARIO'];
 const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'PEN' });
 
 export default function InventoryPage() {
-  const { token, organizationId } = useAuth();
+  const { organizationId, orgRole } = useAuth();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [expiring, setExpiring] = useState<AlertBatch[]>([]);
@@ -53,57 +36,70 @@ export default function InventoryPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  async function load() {
-    if (!token || !organizationId) return;
+  const load = useCallback(async () => {
+    if (!organizationId) return;
     setError('');
     try {
+      const canViewExpiring = ['OWNER', 'ADMIN', 'INVENTARIO'].includes(orgRole ?? '');
       const [inventoryRows, movementRows, expiringRows, productRows] = await Promise.all([
-        apiFetch<InventoryItem[]>('/inventory', { token, organizationId }),
-        apiFetch<StockMovement[]>('/stock-movements', { token, organizationId }),
-        apiFetch<AlertBatch[]>('/inventory/alerts/expiring?days=30', { token, organizationId }),
-        apiFetch<ProductReference[]>('/products', { token, organizationId }),
+        apiFetch<InventoryItem[]>('/inventory', { organizationId }),
+        apiFetch<StockMovement[]>('/stock-movements', { organizationId }),
+        canViewExpiring
+          ? apiFetch<AlertBatch[]>('/inventory/alerts/expiring?days=30', { organizationId })
+          : Promise.resolve([] as AlertBatch[]),
+        apiFetch<ProductReference[]>('/products', { organizationId }),
       ]);
       const inventoryByProduct = new Map(inventoryRows.map((item) => [item.productId, item]));
       const completeInventory = productRows.filter((product) => product.isActive).map((product) => inventoryByProduct.get(product.id) ?? ({
         id: `no-stock-${product.id}`,
         productId: product.id,
-        product: { id: product.id, name: product.name, sku: product.sku, category: product.category, unit: product.unit },
+        product: { id: product.id, name: product.name, sku: product.sku, lowStockThreshold: product.lowStockThreshold, category: product.category, unit: product.unit },
         quantity: 0,
         reserved: 0,
         averageCost: 0,
-      } satisfies InventoryItem));
+      } satisfies InventoryItem)).map((item) => {
+        const product = productRows.find((candidate) => candidate.id === item.productId);
+        return product ? {
+          ...item,
+          product: { ...item.product, lowStockThreshold: product.lowStockThreshold },
+        } : item;
+      });
       setItems(completeInventory);
       setMovements(movementRows.slice(0, 8));
       setExpiring(expiringRows);
-      if (!adjustment.productId && completeInventory[0]) {
-        setAdjustment((current) => ({ ...current, productId: completeInventory[0].productId }));
-      }
+      setAdjustment((current) => current.productId || !completeInventory[0]
+        ? current
+        : { ...current, productId: completeInventory[0].productId });
     } catch (caughtError) {
       setError(caughtError instanceof ApiError ? caughtError.message : 'No se pudo cargar el inventario');
     } finally {
       setLoading(false);
     }
-  }
+  }, [organizationId, orgRole]);
 
-  useEffect(() => { void load(); }, [organizationId, token]);
+  useEffect(() => { void load(); }, [load]);
 
   const filteredItems = useMemo(() => items.filter((item) => {
     const term = search.toLocaleLowerCase();
     const matches = !term || item.product.name.toLocaleLowerCase().includes(term) || item.product.sku?.toLocaleLowerCase().includes(term);
-    const quantity = Number(item.quantity);
-    return matches && (!lowOnly || (quantity > 0 && quantity <= 10));
+    const available = Math.max(0, Number(item.quantity) - Number(item.reserved));
+    const threshold = Number(item.product.lowStockThreshold ?? 10);
+    return matches && (!lowOnly || (available > 0 && available <= threshold));
   }), [items, search, lowOnly]);
 
   const summary = useMemo(() => ({
-    units: items.reduce((sum, item) => sum + Number(item.quantity), 0),
+    units: items.reduce((sum, item) => sum + Math.max(0, Number(item.quantity) - Number(item.reserved)), 0),
     value: items.reduce((sum, item) => sum + Number(item.quantity) * Number(item.averageCost), 0),
-    low: items.filter((item) => Number(item.quantity) > 0 && Number(item.quantity) <= 10).length,
-    empty: items.filter((item) => Number(item.quantity) <= 0).length,
+    low: items.filter((item) => {
+      const available = Math.max(0, Number(item.quantity) - Number(item.reserved));
+      return available > 0 && available <= Number(item.product.lowStockThreshold ?? 10);
+    }).length,
+    empty: items.filter((item) => Number(item.quantity) - Number(item.reserved) <= 0).length,
   }), [items]);
 
   async function submitAdjustment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !organizationId) return;
+    if (!organizationId) return;
     const quantity = Number(adjustment.quantity);
     if (!adjustment.productId || !quantity || quantity <= 0) {
       setError('Selecciona un producto e ingresa una cantidad positiva.');
@@ -115,7 +111,7 @@ export default function InventoryPage() {
     try {
       if (adjustment.type === 'INGRESO' && adjustment.reason === 'ENTRADA_INICIAL') {
         await apiFetch('/stock-movements/initial-stock', {
-          method: 'POST', token, organizationId,
+          method: 'POST', organizationId,
           body: JSON.stringify({
             productId: adjustment.productId,
             quantity,
@@ -125,7 +121,7 @@ export default function InventoryPage() {
         });
       } else {
         await apiFetch('/stock-movements', {
-          method: 'POST', token, organizationId,
+          method: 'POST', organizationId,
           body: JSON.stringify({
             productId: adjustment.productId,
             quantity,
@@ -154,9 +150,9 @@ export default function InventoryPage() {
       {notice && <p className="success-message" role="status">{notice}</p>}
 
       <section className="metric-grid inventory-metrics">
-        <article className="metric-card"><span>Unidades disponibles</span><strong>{summary.units.toLocaleString('es-MX')}</strong><small>{items.length} productos con registro</small></article>
+        <article className="metric-card"><span>Unidades disponibles</span><strong>{summary.units.toLocaleString('es-MX')}</strong><small>{items.length} productos registrados</small></article>
         <article className="metric-card"><span>Valor estimado</span><strong>{money.format(summary.value)}</strong><small>Según costo promedio</small></article>
-        <article className="metric-card"><span>Stock bajo</span><strong>{summary.low}</strong><small>Existencias de 10 unidades o menos</small></article>
+        <article className="metric-card"><span>Stock bajo</span><strong>{summary.low}</strong><small>Según el umbral de cada producto</small></article>
         <article className="metric-card"><span>Sin existencias</span><strong>{summary.empty}</strong><small>{expiring.length} lotes próximos a vencer</small></article>
       </section>
 
@@ -172,16 +168,19 @@ export default function InventoryPage() {
         {loading ? <p className="loading-message">Cargando existencias...</p> : filteredItems.length ? (
           <div className="platform-table-wrap">
             <table className="platform-table inventory-table">
-              <thead><tr><th>Producto</th><th>Categoría</th><th>Disponible</th><th>Reservado</th><th>Costo promedio</th><th>Valor</th><th>Estado</th></tr></thead>
+              <thead><tr><th>Producto</th><th>Categoría</th><th>En mano</th><th>Reservado</th><th>Disponible</th><th>Costo promedio</th><th>Valor</th><th>Estado</th></tr></thead>
               <tbody>{filteredItems.map((item) => {
                 const quantity = Number(item.quantity);
                 const reserved = Number(item.reserved);
-                const state = quantity <= 0 ? 'Agotado' : quantity <= 10 ? 'Stock bajo' : 'Disponible';
+                const available = Math.max(0, quantity - reserved);
+                const threshold = Number(item.product.lowStockThreshold ?? 10);
+                const state = available <= 0 ? 'Agotado' : available <= threshold ? 'Stock bajo' : 'Disponible';
                 return <tr key={item.id}>
                   <td><strong>{item.product.name}</strong><small>{item.product.sku || 'Sin SKU'}{item.product.unit ? ` · ${item.product.unit.name}` : ''}</small></td>
                   <td>{item.product.category?.name || 'Sin categoría'}</td>
                   <td><strong>{quantity.toLocaleString('es-MX')}</strong></td>
                   <td>{reserved.toLocaleString('es-MX')}</td>
+                  <td><strong>{available.toLocaleString('es-MX')}</strong></td>
                   <td>{money.format(Number(item.averageCost))}</td>
                   <td>{money.format(quantity * Number(item.averageCost))}</td>
                   <td><span className={`inventory-status ${quantity <= 0 ? 'is-empty' : quantity <= 10 ? 'is-low' : 'is-available'}`}>{state}</span></td>

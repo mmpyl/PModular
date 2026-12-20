@@ -3,8 +3,6 @@ import { OrgRoles } from './decorators/org-roles.decorator';
 import { LoginDto } from './dto/login.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { OrgRolesGuard } from './guards/org-roles.guard';
-import { PlatformRolesGuard } from './guards/platform-roles.guard';
-import { PlatformRoles } from './decorators/org-roles.decorator';
 import { AuthService } from './auth.service';
 import { MembershipsService } from '../memberships/memberships.service';
 import { CreateUserDto } from '../users/dto/create-user.dto';
@@ -37,15 +35,11 @@ export class AuthController {
   }
 
   /**
-   * Endpoint específico para login de usuarios de plataforma (Owen).
-   * Valida que el usuario tenga rol de plataforma (PLATFORM_ADMIN o SUPPORT).
+   * Endpoint específico para autenticar usuarios de plataforma.
    */
   @Post('platform/login')
-  @PlatformRoles('PLATFORM_ADMIN', 'SUPPORT')
-  @UseGuards(JwtAuthGuard, PlatformRolesGuard)
-  platformLogin(@Req() req: Request) {
-    const user = req.user as { sub: string };
-    return this.authService.platformLogin(user.sub);
+  platformLogin(@Body() dto: LoginDto) {
+    return this.authService.platformLogin(dto);
   }
 
   @Post('select-organization')

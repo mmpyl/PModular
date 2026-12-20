@@ -1,4 +1,5 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 import { CreateOrganizationFiscalSettingsDto, UpdateOrganizationFiscalSettingsDto } from './dto/organization-fiscal-settings.dto';
 import { encryptSecret, decryptSecret, isEncrypted, maskSecret } from '../common/crypto';
@@ -104,8 +105,9 @@ export class OrganizationFiscalSettingsService {
         data: {
           ...this.sealSecrets(dto as Record<string, any>),
           organizationId,
+          ubige: (dto as any).ubige ?? (dto as any).ubigeo,
           isConfigured: this.checkIsConfigured(dto),
-        },
+        } as Prisma.OrganizationFiscalSettingsUncheckedCreateInput,
         include: {
           organization: true,
         },
@@ -226,7 +228,7 @@ export class OrganizationFiscalSettingsService {
           true
         ),
         "updatedAt" = CURRENT_TIMESTAMP
-        WHERE "organizationId" = ${organizationId}::uuid
+        WHERE "organizationId" = ${organizationId}::text
         RETURNING "ultimosCorrelativos" AS "ultimosCorrelativos"
       `;
 
@@ -260,7 +262,11 @@ export class OrganizationFiscalSettingsService {
       'distrito',
     ];
 
-    return requiredFields.every(field => settings[field] && settings[field].trim() !== '');
+    const normalized = {
+      ...settings,
+      ubige: settings.ubige ?? settings.ubigeo,
+    };
+    return requiredFields.every(field => normalized[field] && String(normalized[field]).trim() !== '');
   }
 
   /**

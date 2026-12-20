@@ -66,7 +66,7 @@ export class SunatDirectoProvider implements PseProvider {
       this.logger.error('Error enviando comprobante a SUNAT', error);
       return {
         success: false,
-        error: error.message || 'Error al enviar a SUNAT Directo',
+        error: error instanceof Error ? error.message : 'Error al enviar a SUNAT Directo'
       };
     }
   }
@@ -95,7 +95,7 @@ export class SunatDirectoProvider implements PseProvider {
       return {
         success: false,
         estado: 'ERROR',
-        mensaje: error.message,
+        mensaje: error instanceof Error ? error.message : 'Error desconocido',
       };
     }
   }
@@ -124,7 +124,7 @@ export class SunatDirectoProvider implements PseProvider {
       this.logger.error('Error obteniendo CDR SUNAT', error);
       return {
         success: false,
-        error: error.message,
+        error: error instanceof Error ? error.message : 'Error desconocido',
       };
     }
   }
@@ -151,7 +151,7 @@ export class SunatDirectoProvider implements PseProvider {
       this.logger.error('Error anulando comprobante SUNAT', error);
       return {
         success: false,
-        error: error.message,
+        error: error instanceof Error ? error.message : 'Error desconocido',
       };
     }
   }

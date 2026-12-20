@@ -383,20 +383,7 @@ export class SalesService {
       return { payment, sale: updatedSale };
     });
 
-      const updated = await tx.sale.updateMany({
-        where: { id: saleId, organizationId, amountPending: { gte: dto.amount } },
-        data: { amountPaid: { increment: dto.amount }, amountPending: { decrement: dto.amount } },
-      });
-      if (updated.count !== 1) {
-        throw new BadRequestException('The outstanding balance changed; reload and try again');
-      }
-
-      const updatedSale = await tx.sale.findFirstOrThrow({
-        where: { id: saleId, organizationId },
-        include: { customer: true, items: { include: { product: true } }, payments: true },
-      });
-      return { payment, sale: updatedSale };
-    });
+    return { payment, sale: updatedSale };
   }
 
   async cancel(organizationId: string, id: string) {
