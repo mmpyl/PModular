@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PseProvider, PseProviderType } from '../interfaces/pse-provider.interface';
+import { PseProvider, PseProviderType } from './interfaces/pse-provider.interface';
 import { NubefactProvider } from './providers/nubefact.provider';
 import { SunatDirectoProvider } from './providers/sunat.provider';
 import { SolucionFactibleProvider } from './providers/solucion-factible.provider';

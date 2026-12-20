@@ -288,7 +288,7 @@ describe('ElectronicVoucherService', () => {
 
   describe('cancelInvoice()', () => {
     it('genera una NOTA_CREDITO negativa y anula el comprobante original', async () => {
-      prisma.invoice.findUnique.mockResolvedValue({
+      const originalInvoice = {
         id: 'inv-1',
         organizationId: ORG,
         issuedBy: USER,
@@ -303,7 +303,30 @@ describe('ElectronicVoucherService', () => {
         customerName: 'Cliente SA',
         customerTaxId: '20111111111',
         organization: { fiscalSettings },
-      });
+      };
+      const creditNote = {
+        id: 'credit-note-1',
+        organizationId: ORG,
+        issuedBy: USER,
+        status: InvoiceStatus.PENDIENTE,
+        type: InvoiceType.NOTA_CREDITO,
+        series: 'NC01',
+        correlation: '00000012',
+        issueDate: new Date(),
+        subtotal: -100,
+        taxRate: 0.18,
+        taxAmount: -18,
+        discount: 0,
+        total: -118,
+        currency: 'PEN',
+        customerName: 'Cliente SA',
+        customerTaxId: '20111111111',
+        sale: { organization: { fiscalSettings }, items: [] },
+      };
+      prisma.invoice.findUnique
+        .mockResolvedValueOnce(originalInvoice)
+        .mockResolvedValueOnce(creditNote);
+      prisma.invoice.create.mockResolvedValue(creditNote);
       provider.sendInvoice.mockResolvedValue({
         success: true,
         cdr: { codigoRespuesta: '0', mensaje: 'OK', hash: 'h', xmlContent: '<x/>' },
@@ -315,6 +338,10 @@ describe('ElectronicVoucherService', () => {
       expect(nc.type).toBe(InvoiceType.NOTA_CREDITO);
       expect(Number(nc.total)).toBe(-118);
       expect(updated.status).toBe(InvoiceStatus.ANULADO);
+      expect(prisma.invoice.findUnique).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ where: { id: 'credit-note-1' } }),
+      );
     });
 
     it('no permite anular un comprobante ya anulado (400)', async () => {

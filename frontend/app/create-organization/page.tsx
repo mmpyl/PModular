@@ -17,7 +17,7 @@ type BusinessType = {
 };
 
 export default function CreateOrganizationPage() {
-  const { token, isAuthenticated, createOrganization } = useAuth();
+  const { isAuthenticated, createOrganization } = useAuth();
   const router = useRouter();
   const [businessTypes, setBusinessTypes] = useState<BusinessType[]>([]);
   const [name, setName] = useState('');
@@ -26,19 +26,19 @@ export default function CreateOrganizationPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated || !token) {
+    if (!isAuthenticated) {
       router.replace('/login');
       return;
     }
 
     // Cargar tipos de negocio disponibles
-    apiFetch<BusinessType[]>('/business-types', { token })
+    apiFetch<BusinessType[]>('/business-types')
       .then(setBusinessTypes)
       .catch((err) => {
         console.error('Error loading business types:', err);
         setError('No se pudo cargar la lista de tipos de negocio');
       });
-  }, [isAuthenticated, token, router]);
+  }, [isAuthenticated, router]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

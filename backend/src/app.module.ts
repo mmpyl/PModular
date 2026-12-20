@@ -19,10 +19,14 @@ import { CashRegistersModule } from './cash-registers/cash-registers.module';
 import { ReportsModule } from './reports/reports.module';
 import { AuthSharedModule } from './auth/auth-shared.module';
 import { InvoicingModule } from './invoicing/invoicing.module';
+import { AuditLogModule } from './audit-log/audit-log.module';
+import { PlatformModule } from './platform/platform.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    AuditLogModule,
+    PlatformModule,
     AuthSharedModule,
     PrismaModule,
     UsersModule,

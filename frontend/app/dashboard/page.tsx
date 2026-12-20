@@ -6,6 +6,19 @@ import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiFetch, ApiError, Membership } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import { Button } from '@/components/ui/button';
+import {
+  LayoutDashboard,
+  Package,
+  Tags,
+  ClipboardList,
+  ShoppingCart,
+  Building2,
+  Users,
+  FileBarChart,
+  Settings,
+  LogOut,
+} from 'lucide-react';
 
 type DashboardMetrics = {
   sales: { today: number; thisMonth: number };
@@ -19,7 +32,7 @@ type InventorySummary = { totalProducts: number; totalValue: number; lowStockIte
 type OrganizationSettings = { settings?: { currency?: string | null } };
 
 export default function DashboardPage() {
-  const { token, organizationId, orgRole, user, logout, memberships } = useAuth();
+  const { organizationId, orgRole, user, logout, memberships } = useAuth();
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [inventory, setInventory] = useState<InventorySummary | null>(null);
   const [currency, setCurrency] = useState('PEN');
@@ -40,7 +53,7 @@ export default function DashboardPage() {
     : enabledModules.length > 0;
 
   useEffect(() => {
-    if (!token || !organizationId) return;
+    if (!organizationId) return;
     if (!hasDashboardModule) {
       setMetrics(null);
       setInventory(null);
@@ -50,19 +63,19 @@ export default function DashboardPage() {
     const load = async () => {
       try {
         setError('');
-        const organization = await apiFetch<OrganizationSettings>(`/organizations/${organizationId}`, { token, organizationId });
+        const organization = await apiFetch<OrganizationSettings>(`/organizations/${organizationId}`, { organizationId });
         setCurrency(organization.settings?.currency || 'PEN');
         if (orgRole === 'INVENTARIO') {
-          setInventory(await apiFetch<InventorySummary>('/reports/inventory/summary', { token, organizationId }));
+          setInventory(await apiFetch<InventorySummary>('/reports/inventory/summary', { organizationId }));
         } else {
-          setMetrics(await apiFetch<DashboardMetrics>('/reports/dashboard/metrics', { token, organizationId }));
+          setMetrics(await apiFetch<DashboardMetrics>('/reports/dashboard/metrics', { organizationId }));
         }
       } catch (caughtError) {
         setError(caughtError instanceof ApiError ? caughtError.message : 'No se pudieron cargar las métricas');
       }
     };
     void load();
-  }, [organizationId, orgRole, token, hasDashboardModule]);
+  }, [organizationId, orgRole, hasDashboardModule]);
 
   const navigationItems = [
     { href: '/dashboard', label: 'Resumen', icon: LayoutDashboard, active: true },

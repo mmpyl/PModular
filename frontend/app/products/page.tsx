@@ -1,12 +1,23 @@
 'use client';
 
-import { useForm, useFieldArray } from 'react-hook-form';
+import { useCallback, useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { OwnerHeader, OwnerShell } from '@/components/OwnerShell';
 import { RequireRole } from '@/components/RequireRole';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiFetch, ApiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { confirmDialog } from '@/components/composite/ConfirmDialog';
+import { productSchema, type ProductFormData } from '@/features/catalog/schemas';
+import { toast } from 'sonner';
 
 type Product = {
   id: string;
@@ -14,6 +25,7 @@ type Product = {
   sku?: string | null;
   price: number | string;
   cost?: number | string | null;
+  lowStockThreshold?: number | string | null;
   isActive: boolean;
   attributes?: Record<string, unknown>;
   category?: { id: string; name: string } | null;
@@ -32,30 +44,23 @@ const WRITE_ROLES = ['OWNER', 'ADMIN', 'INVENTARIO'];
 const DELETE_ROLES = ['OWNER', 'ADMIN'];
 
 export default function ProductsPage() {
-  const { token, organizationId, orgRole, memberships } = useAuth();
+  const { organizationId, orgRole, memberships } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
   const [currency, setCurrency] = useState('PEN');
-  const [name, setName] = useState('');
-  const [sku, setSku] = useState('');
-  const [price, setPrice] = useState('');
-  const [cost, setCost] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [unitId, setUnitId] = useState('');
-  const [attributes, setAttributes] = useState<Record<string, unknown>>({});
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [formDialogOpen, setFormDialogOpen] = useState(false);
 
   // productSchema del BusinessType de la membresía activa
   const activeMembership = memberships.find((m) => m.organizationId === organizationId) ?? null;
   const productSchemaDef = activeMembership?.organization?.businessType?.productSchema ?? {} as Record<string, SchemaField>;
   const schemaFields = Object.entries(productSchemaDef);
 
-  const form = useForm<ProductFormData & { id?: string; attributes: Record<string, unknown>; search?: string; filterCategory?: string }>({
+  const form = useForm<ProductFormData & { id?: string }>({
     resolver: zodResolver(productSchema) as any,
     defaultValues: {
       name: '',
@@ -66,38 +71,34 @@ export default function ProductsPage() {
       unitId: null,
       attributes: {},
       lowStockThreshold: 10,
-      search: '',
-      filterCategory: '',
     },
   });
 
   const editingId = form.watch('id') as string | undefined;
-  const search = form.watch('search');
-  const filterCategory = form.watch('filterCategory');
 
   const canWrite = orgRole !== null && WRITE_ROLES.includes(orgRole);
   const canDelete = orgRole !== null && DELETE_ROLES.includes(orgRole);
 
   const loadProducts = useCallback(async () => {
-    if (!token || !organizationId) return;
+    if (!organizationId) return;
     try {
       const params = new URLSearchParams();
       if (search) params.set('search', search);
       if (filterCategory) params.set('categoryId', filterCategory);
       const qs = params.toString();
-      setProducts(await apiFetch<Product[]>(`/products${qs ? `?${qs}` : ''}`, { token, organizationId }));
+      setProducts(await apiFetch<Product[]>(`/products${qs ? `?${qs}` : ''}`, { organizationId }));
     } catch (caughtError) {
       setError(caughtError instanceof ApiError ? caughtError.message : 'No se pudieron cargar los productos');
     }
-  }, [token, organizationId, search, filterCategory]);
+  }, [organizationId, search, filterCategory]);
 
   const loadReferences = useCallback(async () => {
-    if (!token || !organizationId) return;
+    if (!organizationId) return;
     try {
       const [catRows, unitRows, organization] = await Promise.all([
-        apiFetch<Category[]>('/categories', { token, organizationId }),
-        apiFetch<Unit[]>('/units-of-measure', { token, organizationId }),
-        apiFetch<OrganizationSettings>(`/organizations/${organizationId}`, { token, organizationId }),
+        apiFetch<Category[]>('/categories', { organizationId }),
+        apiFetch<Unit[]>('/units-of-measure', { organizationId }),
+        apiFetch<OrganizationSettings>(`/organizations/${organizationId}`, { organizationId }),
       ]);
       setCategories(catRows);
       setUnits(unitRows);
@@ -105,7 +106,7 @@ export default function ProductsPage() {
     } catch (caughtError) {
       setError(caughtError instanceof ApiError ? caughtError.message : 'No se pudieron cargar categorías y unidades');
     }
-  }, [token, organizationId]);
+  }, [organizationId]);
 
   useEffect(() => { void loadProducts(); }, [loadProducts]);
   useEffect(() => { void loadReferences(); }, [loadReferences]);
@@ -122,9 +123,25 @@ export default function ProductsPage() {
       attributes: {},
       lowStockThreshold: 10,
     });
+    setFormDialogOpen(false);
   }
 
-  function startEdit(product: ProductType) {
+  function startCreate() {
+    setError('');
+    form.reset({
+      name: '',
+      sku: '',
+      price: 0,
+      cost: undefined,
+      categoryId: null,
+      unitId: null,
+      attributes: {},
+      lowStockThreshold: 10,
+    });
+    setFormDialogOpen(true);
+  }
+
+  function startEdit(product: Product) {
     form.reset({
       id: product.id,
       name: product.name,
@@ -136,30 +153,57 @@ export default function ProductsPage() {
       attributes: (product.attributes ?? {}) as Record<string, unknown>,
       lowStockThreshold: product.lowStockThreshold != null ? Number(product.lowStockThreshold) : 10,
     });
+    setError('');
+    setFormDialogOpen(true);
   }
 
   async function onSubmit(data: ProductFormData & { id?: string }) {
-    if (!token || !organizationId) return;
-    const { id, ...submitData } = data;
+    if (!organizationId) return;
+    const { id: _id, ...submitData } = data;
+    const payload = {
+      ...submitData,
+      sku: submitData.sku || undefined,
+      cost: submitData.cost,
+      attributes: submitData.attributes ?? {},
+    };
     try {
       let successMessage: string;
       if (editingId) {
-        await apiFetch(`/products/${editingId}`, { method: 'PATCH', token, organizationId, body: JSON.stringify(payload) });
+        await apiFetch(`/products/${editingId}`, { method: 'PATCH', organizationId, body: JSON.stringify(payload) });
         successMessage = 'Producto actualizado correctamente';
       } else {
-        await apiFetch('/products', { method: 'POST', token, organizationId, body: JSON.stringify(payload) });
+        await apiFetch('/products', { method: 'POST', organizationId, body: JSON.stringify(payload) });
         successMessage = 'Producto creado correctamente';
       }
-      setError(''); resetForm(); setMessage(successMessage); await loadProducts();
+      setError('');
+      resetForm();
+      toast.success(successMessage);
+      await loadProducts();
     } catch (caughtError) {
       setError(caughtError instanceof ApiError ? caughtError.message : 'No se pudo guardar el producto');
     }
   }
 
-  async function deleteProduct(product: ProductType) {
-    if (!token || !organizationId) return;
-    if (!window.confirm(`¿Eliminar el producto "${product.name}"? Esta acción no se puede deshacer.`)) return;
-    await deleteMutation.mutateAsync(product.id);
+  async function deleteProduct(product: Product) {
+    if (!organizationId) return;
+    const confirmed = await confirmDialog({
+      title: `¿Eliminar el producto "${product.name}"?`,
+      description: 'Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar',
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setDeletingId(product.id);
+    try {
+      await apiFetch(`/products/${product.id}`, { method: 'DELETE', organizationId });
+      setError('');
+      toast.success('Producto eliminado correctamente');
+      await loadProducts();
+    } catch (caughtError) {
+      setError(caughtError instanceof ApiError ? caughtError.message : 'No se pudo eliminar el producto');
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   const filteredProducts = products.filter((p) => {
@@ -171,28 +215,37 @@ export default function ProductsPage() {
   return (
     <OwnerShell active="products">
       <OwnerHeader eyebrow="Catálogo" title="Productos" />
-      {(createMutation.isError || updateMutation.isError || deleteMutation.isError) && (
+      {error && (
         <Alert variant="destructive" className="mb-4">
-          <AlertDescription>
-            {createMutation.error?.message || updateMutation.error?.message || deleteMutation.error?.message}
-          </AlertDescription>
+          <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {(createMutation.isSuccess || updateMutation.isSuccess) && (
-        <Alert className="mb-4 bg-green-50 border-green-200 text-green-800">
-          <AlertDescription>
-            {editingId ? 'Producto actualizado correctamente' : 'Producto creado correctamente'}
-          </AlertDescription>
-        </Alert>
-      )}
-
       <RequireRole roles={WRITE_ROLES}>
-        <Card className="mb-6">
-          <CardHeader className="pb-3">
-            <span className="text-sm text-muted-foreground mb-1">{editingId ? 'Edición' : 'Alta'}</span>
-            <h2 className="text-lg font-semibold">{editingId ? 'Editar producto' : 'Nuevo producto'}</h2>
-          </CardHeader>
-          <CardContent>
+        <Dialog open={formDialogOpen} onOpenChange={(open) => {
+          setFormDialogOpen(open);
+          if (!open) {
+            form.reset({
+              name: '',
+              sku: '',
+              price: 0,
+              cost: undefined,
+              categoryId: null,
+              unitId: null,
+              attributes: {},
+              lowStockThreshold: 10,
+            });
+          }
+        }}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{editingId ? 'Editar producto' : 'Nuevo producto'}</DialogTitle>
+              <DialogDescription>Completa la información del producto y sus atributos.</DialogDescription>
+            </DialogHeader>
+            {error && (
+              <Alert variant="destructive" role="alert">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
             <Form {...form}>
               <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
               <FormField
@@ -372,19 +425,24 @@ export default function ProductsPage() {
                   Cancelar edición
                 </Button>
               )}
-              <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
-                {editingId ? 'Guardar cambios' : 'Agregar producto'}
+              <Button type="submit" disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting
+                  ? 'Guardando...'
+                  : editingId ? 'Guardar cambios' : 'Agregar producto'}
               </Button>
             </form>
           </Form>
-          </CardContent>
-        </Card>
+          </DialogContent>
+        </Dialog>
       </RequireRole>
 
       <section className="panel">
         <div className="panel-heading">
           <div><span className="eyebrow">Catálogo</span><h2>Catálogo actual</h2></div>
-          <span className="role-badge">{products.length} productos</span>
+          <div className="flex items-center gap-2">
+            <span className="role-badge">{products.length} productos</span>
+            {canWrite && <Button type="button" onClick={startCreate}>Nuevo producto</Button>}
+          </div>
         </div>
         <div className="field-actions">
           <input aria-label="Buscar productos" placeholder="Buscar por nombre o SKU..." value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -407,7 +465,16 @@ export default function ProductsPage() {
                 <RequireRole roles={WRITE_ROLES}>
                   <button type="button" className="quiet-link" onClick={() => startEdit(product)}>Editar</button>
                 </RequireRole>
-                {canDelete && <button type="button" className="danger" onClick={() => void deleteProduct(product)}>Eliminar</button>}
+                {canDelete && (
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={deletingId === product.id}
+                    onClick={() => void deleteProduct(product)}
+                  >
+                    {deletingId === product.id ? 'Eliminando...' : 'Eliminar'}
+                  </button>
+                )}
               </div></td>
             </tr>)}</tbody>
           </table>

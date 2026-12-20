@@ -30,6 +30,7 @@ import {
 } from './dto/reports.dto';
 import { Parser } from 'json2csv';
 import * as ExcelJS from 'exceljs';
+import { SaleStatus } from '@prisma/client';
 
 interface RotationSold {
   units: number;
@@ -1149,7 +1150,11 @@ export class ReportsService {
   // =========================================================================
 
   private static readonly DAY_MS = 24 * 60 * 60 * 1000;
-  private static readonly SALE_STATUSES = ['CONFIRMADA', 'COMPLETADA', 'EN_PROCESO'];
+  private static readonly SALE_STATUSES: SaleStatus[] = [
+    SaleStatus.CONFIRMADA,
+    SaleStatus.COMPLETADA,
+    SaleStatus.EN_PROCESO,
+  ];
 
   /** Redondeo a 2 decimales para montos. */
   private r2(n: number): number {
@@ -1210,12 +1215,12 @@ export class ReportsService {
     const sold = new Map<string, RotationSold>();
     for (const row of saleItems) {
       const product = productMap.get(row.productId);
-      const units = Number(row._sum.quantity || 0);
+      const units = Number(row._sum?.quantity || 0);
       sold.set(row.productId, {
         units,
-        revenue: Number(row._sum.total || 0),
+        revenue: Number(row._sum?.total || 0),
         cost: units * Number(product?.cost ?? 0),
-        tickets: row._count.saleId,
+        tickets: typeof row._count === 'object' ? row._count.saleId ?? 0 : 0,
       });
     }
 
@@ -1562,7 +1567,7 @@ export class ReportsService {
         })
       : [];
     const soldUnits = new Map(
-      soldRows.map((r) => [r.productId, Number(r._sum.quantity || 0)]),
+      soldRows.map((r) => [r.productId, Number(r._sum?.quantity || 0)]),
     );
 
     const topProducts: ShrinkageByProductDto[] = [...byProductMap.entries()]
@@ -1646,7 +1651,7 @@ export class ReportsService {
     const weeklyVelocity = new Map(
       soldRows.map((r) => [
         r.productId,
-        (Number(r._sum.quantity || 0) / velocityWindowDays) * 7,
+        (Number(r._sum?.quantity || 0) / velocityWindowDays) * 7,
       ]),
     );
 
@@ -1828,10 +1833,10 @@ export class ReportsService {
     ]);
 
     const curMap = new Map(
-      current.map((r) => [r.productId, Number(r._sum.quantity || 0)]),
+      current.map((r) => [r.productId, Number(r._sum?.quantity || 0)]),
     );
     const prevMap = new Map(
-      previous.map((r) => [r.productId, Number(r._sum.quantity || 0)]),
+      previous.map((r) => [r.productId, Number(r._sum?.quantity || 0)]),
     );
 
     const trends: MovementTrendDto[] = trendProducts.map((p) => {

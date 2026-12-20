@@ -1,4 +1,9 @@
-import { Controller, Get, Post, Body, Param, Delete, Patch, UseGuards, ForbiddenException, UseInterceptors } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Delete, Patch, UseGuards, ForbiddenException, UseInterceptors, BadRequestException } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { UploadedFile } from '@nestjs/common';
+import { IsArray, IsEmail, IsObject, IsOptional, IsString, IsUUID, MinLength } from 'class-validator';
+import { PlatformRole } from '@prisma/client';
+import { YapeQrService } from './yape-qr.service';
 import { OrganizationsService, BusinessSettingsDto } from './organizations.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';

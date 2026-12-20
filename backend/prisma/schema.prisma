@@ -90,6 +90,8 @@ model Organization {
   accountEntries    CustomerAccountEntry[]
   cashRegisters     CashRegister[]
   auditLogs         AuditLog[]
+  electronicDocuments ElectronicDocument[]
+  integrations         OrganizationIntegration[]
   
   // FE2: Configuración fiscal por organización
   fiscalSettings OrganizationFiscalSettings?
@@ -115,6 +117,9 @@ model Membership {
   userId         String
   organizationId String
   role           OrgRole @default(VENDEDOR)
+  profileName    String? @map("profile_name")
+  avatarUrl      String? @map("avatar_url")
+  theme          String  @default("system")
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -198,7 +203,7 @@ model Product {
   cost        Decimal? @db.Decimal(10, 2) // Costo promedio o último costo
 
   // FASE B4: marcar productos de alta rotura para mostrarlos en la grilla de venta rápida
-  isFastSale Boolean @default(false)
+  isFastSale Boolean @default(false) @map("is_fast_sale")
 
   categoryId String?
   unitId     String?
@@ -810,13 +815,14 @@ model Sale {
   promotionsApplied Json?
 
   // FASE B4: origen del ticket (venta rápida POS vs formulario completo)
-  isQuickSale Boolean @default(false)
+  isQuickSale Boolean @default(false) @map("is_quick_sale")
   
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   items          SaleItem[]
   stockMovements StockMovement[]
   payments       Payment[]
   invoice        Invoice?
+  electronicDocuments ElectronicDocument[]
   
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -30,7 +30,7 @@ const MODULE_LABELS: Record<string, string> = {
 };
 
 export default function OnboardingPage() {
-  const { token, organizationId, createOrganization } = useAuth();
+  const { organizationId, createOrganization } = useAuth();
   const router = useRouter();
   const [types, setTypes] = useState<BusinessType[]>([]);
   const [name, setName] = useState('');
@@ -39,8 +39,7 @@ export default function OnboardingPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!token) return;
-    void apiFetch<BusinessType[]>('/business-types', { token })
+    void apiFetch<BusinessType[]>('/business-types')
       .then((items) => {
         setTypes(items);
         if (items[0]) setTypeId(items[0].id);
@@ -48,7 +47,7 @@ export default function OnboardingPage() {
       .catch((e: unknown) =>
         setError(e instanceof ApiError ? e.message : 'No se pudieron cargar los tipos de negocio')
       );
-  }, [token]);
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

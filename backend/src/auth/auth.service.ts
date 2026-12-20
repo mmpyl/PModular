@@ -123,7 +123,7 @@ export class AuthService {
    * Login específico para usuarios de plataforma (Owen).
    * Devuelve un token con platformRole pero sin organizationId.
    */
-  async platformLogin(userId: string): Promise<AuthResponse> {
+  async platformLoginByUserId(userId: string): Promise<AuthResponse> {
     const user = await this.usersService.findById(userId);
     
     if (!user) {

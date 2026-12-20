@@ -29,6 +29,7 @@ export function OwnerShell({ children, active }: { children: ReactNode; active: 
     { key: 'products', label: 'Productos', href: '/products', module: 'inventario', visible: enabledModules.includes('inventario') },
     { key: 'categories', label: 'Categorías', href: '/categories', module: 'inventario', visible: enabledModules.includes('inventario') },
     { key: 'units', label: 'Unidades', href: '/units', module: 'inventario', visible: enabledModules.includes('inventario') },
+    { key: 'business-entities', label: 'Clientes y proveedores', href: '/business-entities', visible: ['OWNER', 'ADMIN', 'VENDEDOR', 'INVENTARIO'].includes(orgRole ?? '') },
     { key: 'inventory', label: 'Inventario', href: '/inventory', module: 'inventario', visible: enabledModules.includes('inventario') },
     { key: 'sales', label: 'Ventas', href: '/sales', module: 'ventas', visible: enabledModules.includes('ventas') },
     { key: 'purchases', label: 'Compras', href: '/purchase-orders', module: 'compras', visible: enabledModules.includes('compras') },
@@ -36,8 +37,10 @@ export function OwnerShell({ children, active }: { children: ReactNode; active: 
     { key: 'team', label: 'Equipo', href: '/team', visible: canManage },
     { key: 'reports', label: 'Reportes', href: '/reports', visible: canManage },
     { key: 'settings', label: 'Configuración', href: '/business-settings', visible: canManage },
+    { key: 'profile', label: 'Mi perfil', href: '/profile', visible: true },
   ];
   const activeModule = links.find((link) => link.key === active)?.module;
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   if (activeModule && !enabledModules.includes(activeModule)) {
     return (
@@ -49,8 +52,6 @@ export function OwnerShell({ children, active }: { children: ReactNode; active: 
       </ProtectedRoute>
     );
   }
-
-  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-card text-foreground border-r border-border">
@@ -72,6 +73,7 @@ export function OwnerShell({ children, active }: { children: ReactNode; active: 
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground'
             }`}
+            aria-current={active === link.key ? 'page' : undefined}
             href={link.href}
             onClick={() => setSidebarOpen(false)}
           >
@@ -95,7 +97,7 @@ export function OwnerShell({ children, active }: { children: ReactNode; active: 
   return (
     <ProtectedRoute>
       <div className="app-shell">
-        <aside className="sidebar">
+        <aside className="sidebar owner-sidebar">
           <div>
             <strong>PModular</strong>
             <span>{activeMembership?.organization?.name || 'Organización'}</span>
@@ -103,7 +105,12 @@ export function OwnerShell({ children, active }: { children: ReactNode; active: 
           </div>
           <nav aria-label="Navegación principal">
             {links.filter((link) => link.visible).map((link) => (
-              <Link key={link.key} className={active === link.key ? 'active' : ''} href={link.href}>
+              <Link
+                key={link.key}
+                className={active === link.key ? 'active' : ''}
+                aria-current={active === link.key ? 'page' : undefined}
+                href={link.href}
+              >
                 {link.label}
               </Link>
             ))}
@@ -129,7 +136,7 @@ export function OwnerShell({ children, active }: { children: ReactNode; active: 
         </div>
 
         {/* Main Content */}
-        <main className="flex-1 md:ml-64 pt-14 md:pt-0">
+        <main className="owner-workspace">
           {children}
         </main>
       </div>

@@ -53,7 +53,7 @@ export class NubefactProvider implements PseProvider {
       this.logger.error('Error enviando comprobante a Nubefact', error);
       return {
         success: false,
-        error: error.message || 'Error desconocido al enviar a Nubefact',
+        error: error instanceof Error ? error.message : 'Error desconocido al enviar a Nubefact',
       };
     }
   }
@@ -82,7 +82,7 @@ export class NubefactProvider implements PseProvider {
       return {
         success: false,
         estado: 'ERROR',
-        mensaje: error.message,
+        mensaje: error instanceof Error ? error.message : 'Error desconocido',
       };
     }
   }
@@ -111,7 +111,7 @@ export class NubefactProvider implements PseProvider {
       this.logger.error('Error obteniendo CDR', error);
       return {
         success: false,
-        error: error.message,
+        error: error instanceof Error ? error.message : 'Error desconocido',
       };
     }
   }
@@ -149,7 +149,7 @@ export class NubefactProvider implements PseProvider {
       this.logger.error('Error anulando comprobante', error);
       return {
         success: false,
-        error: error.message,
+        error: error instanceof Error ? error.message : 'Error desconocido',
       };
     }
   }

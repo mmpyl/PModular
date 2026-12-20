@@ -34,14 +34,12 @@ type PaginatedResult<T> = {
 
 export default function PlatformOrganizationsPage() {
   const router = useRouter();
-  const { token } = useAuth();
+  useAuth();
 
   const { data, isLoading, error } = useQuery<PaginatedResult<PlatformOrganization>>({
     queryKey: ['platform', 'organizations'],
     queryFn: async () => {
-      return apiFetch<PaginatedResult<PlatformOrganization>>('/platform/organizations', {
-        token: token ?? undefined,
-      });
+      return apiFetch<PaginatedResult<PlatformOrganization>>('/platform/organizations');
     },
   });
 

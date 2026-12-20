@@ -141,14 +141,11 @@ export class InventoryService {
 
   async getLowStockItems(
     organizationId: string,
-    threshold: number = 10,
+    threshold?: number,
   ): Promise<InventoryItem[]> {
-    return this.prisma.inventoryItem.findMany({
+    const items = await this.prisma.inventoryItem.findMany({
       where: {
         organizationId,
-        quantity: {
-          lte: threshold,
-        },
       },
       include: {
         product: {
@@ -156,9 +153,14 @@ export class InventoryService {
             id: true,
             name: true,
             sku: true,
+            lowStockThreshold: true,
           },
         },
       },
+    });
+    return items.filter((item) => {
+      const available = Number(item.quantity) - Number(item.reserved);
+      return available > 0 && available <= (threshold ?? Number(item.product.lowStockThreshold));
     });
   }
 
@@ -168,12 +170,15 @@ export class InventoryService {
   ): Promise<Batch[]> {
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + daysThreshold);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
     return this.prisma.batch.findMany({
       where: {
         organizationId,
         status: 'ACTIVO',
         expirationDate: {
+          gte: today,
           lte: futureDate,
         },
       },

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from 'react';
+import Image from 'next/image';
 import { OwnerHeader, OwnerShell } from '@/components/OwnerShell';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiError, apiAssetUrl, apiFetch } from '@/lib/api';
@@ -30,7 +31,7 @@ const createYapeAccount = (): YapeAccount => ({
 });
 
 export default function BusinessSettingsPage() {
-  const { token, organizationId } = useAuth();
+  const { organizationId } = useAuth();
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState('PEN');
@@ -49,10 +50,10 @@ export default function BusinessSettingsPage() {
   const [uploadingQrId, setUploadingQrId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!token || !organizationId) return;
+    if (!organizationId) return;
     void Promise.all([
-      apiFetch<Organization>(`/organizations/${organizationId}`, { token, organizationId }),
-      apiFetch<NubefactStatus>('/billing/nubefact/settings', { token, organizationId }),
+      apiFetch<Organization>(`/organizations/${organizationId}`, { organizationId }),
+      apiFetch<NubefactStatus>('/billing/nubefact/settings', { organizationId }),
     ]).then(([result, providerStatus]) => {
       setOrganization(result);
       setName(result.name);
@@ -79,21 +80,21 @@ export default function BusinessSettingsPage() {
     }).catch((caughtError: unknown) => {
       setError(caughtError instanceof ApiError ? caughtError.message : 'No se pudo cargar la configuración');
     });
-  }, [organizationId, token]);
+  }, [organizationId]);
 
   function updateYapeAccount(id: string, changes: Partial<YapeAccount>) {
     setYapeAccounts((current) => current.map((account) => account.id === id ? { ...account, ...changes } : account));
   }
 
   async function uploadYapeQr(id: string, file: File) {
-    if (!token || !organizationId) return;
+    if (!organizationId) return;
     setUploadingQrId(id);
     setError(''); setMessage('');
     try {
       const body = new FormData();
       body.append('file', file);
       const result = await apiFetch<{ url: string }>(`/organizations/${organizationId}/yape-qr`, {
-        method: 'POST', token, organizationId, body,
+        method: 'POST', organizationId, body,
       });
       updateYapeAccount(id, { qrImageUrl: result.url });
       setMessage('QR subido. Guarda la configuración del negocio para usarlo al cobrar.');
@@ -104,11 +105,11 @@ export default function BusinessSettingsPage() {
 
   async function saveBusinessSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !organizationId || !organization) return;
+    if (!organizationId || !organization) return;
     setSaving(true); setError(''); setMessage('');
     try {
       const updated = await apiFetch<Organization>(`/organizations/${organizationId}`, {
-        method: 'PATCH', token, organizationId,
+        method: 'PATCH', organizationId,
         body: JSON.stringify({
           name,
           settings: {
@@ -132,11 +133,11 @@ export default function BusinessSettingsPage() {
 
   async function saveNubefact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !organizationId) return;
+    if (!organizationId) return;
     setSaving(true); setError(''); setMessage('');
     try {
       const status = await apiFetch<NubefactStatus>('/billing/nubefact/settings', {
-        method: 'PUT', token, organizationId,
+        method: 'PUT', organizationId,
         body: JSON.stringify({ endpointUrl: nubefactEndpoint, ...(nubefactToken ? { token: nubefactToken } : {}) }),
       });
       setNubefact(status);
@@ -208,7 +209,7 @@ export default function BusinessSettingsPage() {
                 }} /><small className="muted">Máximo 2 MB</small></label>
               </div>
               <div className="yape-account-actions"><label className="module-option"><input type="checkbox" checked={account.enabled} onChange={(event) => updateYapeAccount(account.id, { enabled: event.target.checked })} />Disponible al cobrar</label><button type="button" className="btn-quiet danger-action" onClick={() => setYapeAccounts(yapeAccounts.filter((item) => item.id !== account.id))}>Eliminar cuenta</button></div>
-              {account.qrImageUrl && <img className="configured-yape-qr" src={apiAssetUrl(account.qrImageUrl)} alt={`QR de ${account.label || account.provider}`} />}
+              {account.qrImageUrl && <Image unoptimized width={112} height={112} className="configured-yape-qr" src={apiAssetUrl(account.qrImageUrl)} alt={`QR de ${account.label || account.provider}`} />}
             </fieldset>)}
             {!yapeAccounts.length && <p className="muted">Aún no hay cuentas Yape o Plin. Agrega un número para mostrarlo al cobrar.</p>}
           </section>

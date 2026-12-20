@@ -85,7 +85,7 @@ const ENTITY_TYPE_COLORS: Record<string, string> = {
 
 export default function PlatformAuditLogPage() {
   const router = useRouter();
-  const { token } = useAuth();
+  useAuth();
   
   const [filters, setFilters] = useState({
     organizationId: '',
@@ -109,9 +109,7 @@ export default function PlatformAuditLogPage() {
       params.append('page', filters.page.toString());
       params.append('pageSize', filters.pageSize.toString());
 
-      return apiFetch<PaginatedAuditLogResult>(`/platform/audit-log?${params.toString()}`, {
-        token: token ?? undefined,
-      });
+      return apiFetch<PaginatedAuditLogResult>(`/platform/audit-log?${params.toString()}`);
     },
   });
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { FormEvent, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useState } from 'react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 type PlatformUser = {
   id: string;
@@ -36,16 +37,15 @@ type PaginatedResult<T> = {
 
 export default function PlatformUsersPage() {
   const router = useRouter();
-  const { token, user } = useAuth();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [selectedRole, setSelectedRole] = useState<string | null>(null);
+  const [editingUser, setEditingUser] = useState<PlatformUser | null>(null);
+  const [roleDraft, setRoleDraft] = useState('none');
 
   const { data, isLoading, error } = useQuery<PaginatedResult<PlatformUser>>({
     queryKey: ['platform', 'users'],
     queryFn: async () => {
-      return apiFetch<PaginatedResult<PlatformUser>>('/platform/users', {
-        token: token ?? undefined,
-      });
+      return apiFetch<PaginatedResult<PlatformUser>>('/platform/users');
     },
   });
 
@@ -53,13 +53,12 @@ export default function PlatformUsersPage() {
     mutationFn: async ({ userId, role }: { userId: string; role: 'PLATFORM_ADMIN' | 'SUPPORT' | null }) => {
       return apiFetch(`/platform/users/${userId}/role`, {
         method: 'PATCH',
-        token: token ?? undefined,
         body: JSON.stringify({ role }),
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['platform', 'users'] });
-      setSelectedRole(null);
+      setEditingUser(null);
     },
   });
 
@@ -81,10 +80,11 @@ export default function PlatformUsersPage() {
     );
   }
 
-  const handleRoleChange = (userId: string, newRole: string) => {
-    const role = newRole === 'none' ? null : (newRole as 'PLATFORM_ADMIN' | 'SUPPORT');
-    assignRoleMutation.mutate({ userId, role });
-    setSelectedRole(null);
+  const handleRoleChange = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingUser) return;
+    const role = roleDraft === 'none' ? null : (roleDraft as 'PLATFORM_ADMIN' | 'SUPPORT');
+    assignRoleMutation.mutate({ userId: editingUser.id, role });
   };
 
   return (
@@ -118,20 +118,17 @@ export default function PlatformUsersPage() {
                 <div className="flex items-center justify-between">
                   <CardTitle>{userItem.name ?? userItem.email}</CardTitle>
                   {isPlatformAdmin && (
-                    <Select
-                      value={userItem.platformRole ?? 'none'}
-                      onValueChange={(value) => handleRoleChange(userItem.id, value)}
+                    <Button
+                      type="button"
+                      variant="outline"
                       disabled={assignRoleMutation.isPending}
+                      onClick={() => {
+                        setRoleDraft(userItem.platformRole ?? 'none');
+                        setEditingUser(userItem);
+                      }}
                     >
-                      <SelectTrigger className="w-[180px]">
-                        <SelectValue placeholder="Seleccionar rol" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="PLATFORM_ADMIN">Administrador</SelectItem>
-                        <SelectItem value="SUPPORT">Soporte</SelectItem>
-                        <SelectItem value="none">Sin rol</SelectItem>
-                      </SelectContent>
-                    </Select>
+                      Cambiar rol
+                    </Button>
                   )}
                 </div>
                 <CardDescription>
@@ -161,6 +158,41 @@ export default function PlatformUsersPage() {
           </div>
         )}
       </div>
+      <Dialog open={!!editingUser} onOpenChange={(open) => {
+        if (!open && !assignRoleMutation.isPending) setEditingUser(null);
+      }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Editar rol de plataforma</DialogTitle>
+            <DialogDescription>{editingUser?.email}</DialogDescription>
+          </DialogHeader>
+          {assignRoleMutation.isError && (
+            <p className="text-sm text-destructive" role="alert">
+              No se pudo cambiar el rol: {assignRoleMutation.error.message}
+            </p>
+          )}
+          <form className="space-y-4" onSubmit={handleRoleChange}>
+            <Select value={roleDraft} onValueChange={setRoleDraft} disabled={assignRoleMutation.isPending}>
+              <SelectTrigger>
+                <SelectValue placeholder="Seleccionar rol" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="PLATFORM_ADMIN">Administrador</SelectItem>
+                <SelectItem value="SUPPORT">Soporte</SelectItem>
+                <SelectItem value="none">Sin rol</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" disabled={assignRoleMutation.isPending} onClick={() => setEditingUser(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={assignRoleMutation.isPending}>
+                {assignRoleMutation.isPending ? 'Guardando...' : 'Guardar rol'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

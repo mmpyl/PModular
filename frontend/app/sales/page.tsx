@@ -1,6 +1,9 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
+import { confirmDialog } from '@/components/composite/ConfirmDialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { OwnerHeader, OwnerShell } from '@/components/OwnerShell';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiError, apiAssetUrl, apiFetch } from '@/lib/api';
@@ -82,6 +85,8 @@ export default function SalesPage() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [saleDialogOpen, setSaleDialogOpen] = useState(false);
+  const selectedSaleId = selected?.id;
 
   const load = useCallback(async () => {
     if (!token || !organizationId) return;
@@ -96,7 +101,7 @@ export default function SalesPage() {
         apiFetch<Product[]>('/products', { token, organizationId }),
         apiFetch<Customer[]>('/business-entities', { token, organizationId }),
         apiFetch<BusinessSettings>(`/organizations/${organizationId}`, { token, organizationId }),
-        selected ? apiFetch<Sale>(`/sales/${selected.id}`, { token, organizationId }) : Promise.resolve(null),
+        selectedSaleId ? apiFetch<Sale>(`/sales/${selectedSaleId}`, { token, organizationId }) : Promise.resolve(null),
       ]);
       setSales(saleRows);
       setProducts(productRows.filter((product) => product.isActive));
@@ -108,7 +113,7 @@ export default function SalesPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, organizationId, statusFilter, customerFilter, selected?.id]);
+  }, [token, organizationId, statusFilter, customerFilter, selectedSaleId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -134,6 +139,7 @@ export default function SalesPage() {
     setInternalNotes('');
     setError('');
     setNotice('');
+    setSaleDialogOpen(true);
   }
 
   function updateCartLine(key: string, changes: Partial<CartLine>) {
@@ -205,6 +211,7 @@ export default function SalesPage() {
       });
       setSelected(sale);
       setCart([]);
+      setSaleDialogOpen(false);
       setNotice(`Venta ${sale.saleNumber} creada como borrador.`);
       await load();
       setSelected(sale);
@@ -229,7 +236,13 @@ export default function SalesPage() {
   }
 
   async function completeSale(sale: Sale) {
-    if (!token || !organizationId || !window.confirm(`¿Completar ${sale.saleNumber} y descontar sus productos del inventario?`)) return;
+    if (!token || !organizationId) return;
+    const confirmed = await confirmDialog({
+      title: `¿Completar la venta ${sale.saleNumber}?`,
+      description: 'Al completar la venta, los productos se descontarán del inventario.',
+      confirmLabel: 'Completar venta',
+    });
+    if (!confirmed) return;
     setBusy(true);
     setError('');
     try {
@@ -271,7 +284,14 @@ export default function SalesPage() {
   }
 
   async function cancelSale(sale: Sale) {
-    if (!token || !organizationId || !window.confirm(`¿Cancelar ${sale.saleNumber}? Las ventas pagadas o completadas requieren un reembolso.`)) return;
+    if (!token || !organizationId) return;
+    const confirmed = await confirmDialog({
+      title: `¿Cancelar la venta ${sale.saleNumber}?`,
+      description: 'Las ventas pagadas o completadas requieren un reembolso.',
+      confirmLabel: 'Cancelar venta',
+      destructive: true,
+    });
+    if (!confirmed) return;
     setBusy(true);
     setError('');
     try {
@@ -284,7 +304,14 @@ export default function SalesPage() {
   }
 
   async function deleteDraft(sale: Sale) {
-    if (!token || !organizationId || !window.confirm(`¿Eliminar el borrador ${sale.saleNumber}?`)) return;
+    if (!token || !organizationId) return;
+    const confirmed = await confirmDialog({
+      title: `¿Eliminar el borrador ${sale.saleNumber}?`,
+      description: 'Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar borrador',
+      destructive: true,
+    });
+    if (!confirmed) return;
     setBusy(true);
     try {
       await apiFetch(`/sales/${sale.id}`, { method: 'DELETE', token, organizationId });
@@ -355,11 +382,17 @@ export default function SalesPage() {
       </section>
 
       {cart.length > 0 && (
-        <section className="panel sale-editor">
-          <div className="panel-heading">
-            <div><span className="eyebrow">Nueva operación</span><h2>Registrar venta</h2></div>
-            <button type="button" className="btn-quiet" onClick={() => setCart([])}>Cerrar</button>
-          </div>
+        <Dialog open={saleDialogOpen} onOpenChange={(open) => {
+          if (busy && !open) return;
+          setSaleDialogOpen(open);
+          if (!open) setCart([]);
+        }}>
+          <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Registrar venta</DialogTitle>
+              <DialogDescription>Agrega los productos y revisa el total antes de guardar el borrador.</DialogDescription>
+            </DialogHeader>
+            {error && <p className="error-message" role="alert">{error}</p>}
           <form className="sale-form" onSubmit={createSale}>
             <div className="sales-form-grid">
               <label>Cliente (opcional)<select value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
@@ -408,11 +441,15 @@ export default function SalesPage() {
             </div>
             <div className="platform-actions">
               <button type="submit" disabled={busy || !products.length}>{busy ? 'Guardando...' : 'Guardar borrador'}</button>
-              <button type="button" className="btn-quiet" onClick={() => setCart([])}>Descartar</button>
+              <button type="button" className="btn-quiet" disabled={busy} onClick={() => {
+                setCart([]);
+                setSaleDialogOpen(false);
+              }}>Descartar</button>
             </div>
             {!products.length && <p className="muted">Registra primero productos activos para crear ventas.</p>}
           </form>
-        </section>
+          </DialogContent>
+        </Dialog>
       )}
 
       {selected && cart.length === 0 && (
@@ -497,7 +534,7 @@ export default function SalesPage() {
               {paymentMethod === 'YAPE_PLIN' && <div className="yape-payment-options">
                 {billing.yapeAccounts?.filter((account) => account.enabled !== false).length ? <>
                   <label>Cuenta receptora<select required value={yapeAccountId} onChange={(event) => setYapeAccountId(event.target.value)}><option value="">Selecciona la cuenta...</option>{billing.yapeAccounts.filter((account) => account.enabled !== false).map((account) => <option key={account.id} value={account.id}>{account.provider} · {account.label} · {account.phone}</option>)}</select></label>
-                  {billing.yapeAccounts.filter((account) => account.id === yapeAccountId).map((account) => <div className="yape-payment-card" key={account.id}><div><strong>{account.provider} · {account.label}</strong><span>{account.phone}{account.holder ? ` · ${account.holder}` : ''}</span>{account.code && <span>Código: {account.code}</span>}</div>{account.qrImageUrl && <img src={apiAssetUrl(account.qrImageUrl)} alt={`QR de ${account.label}`} />}</div>)}
+                  {billing.yapeAccounts.filter((account) => account.id === yapeAccountId).map((account) => <div className="yape-payment-card" key={account.id}><div><strong>{account.provider} · {account.label}</strong><span>{account.phone}{account.holder ? ` · ${account.holder}` : ''}</span>{account.code && <span>Código: {account.code}</span>}</div>{account.qrImageUrl && <Image unoptimized width={112} height={112} src={apiAssetUrl(account.qrImageUrl)} alt={`QR de ${account.label}`} />}</div>)}
                 </> : <p className="muted">No hay cuentas Yape/Plin configuradas. Agrégalas en Configuración.</p>}
               </div>}
               <div className="platform-actions"><button type="submit" disabled={busy}>{busy ? 'Registrando...' : 'Guardar pago'}</button><button type="button" className="btn-quiet" onClick={() => setPaymentAmount('')}>Cancelar</button></div>
