@@ -21,6 +21,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { OrgRolesGuard } from '../auth/guards/org-roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ModuleAccessGuard } from '../auth/guards/module-access.guard';
+import { RequiredModules } from '../auth/decorators/required-modules.decorator';
 
 /**
  * FASE B5: Comprobantes fiscales electrónicos (boleta / factura).
@@ -29,7 +31,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
  * PSE/OSE -> CDR -> archivo con retención de 5 años.
  */
 @Controller('electronic-vouchers')
-@UseGuards(JwtAuthGuard, TenantGuard, OrgRolesGuard)
+@UseGuards(JwtAuthGuard, TenantGuard, OrgRolesGuard, ModuleAccessGuard)
+@RequiredModules('comprobantes')
 export class ElectronicVoucherController {
   constructor(private readonly electronicVoucherService: ElectronicVoucherService) {}
 

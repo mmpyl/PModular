@@ -58,6 +58,11 @@ export const MODULE_CATALOG: readonly ModuleCatalogItem[] = [
     label: "Comprobantes",
     description: "Comprobantes fiscales electrónicos.",
   },
+  {
+    key: "fiado",
+    label: "Fiado",
+    description: "Cuenta corriente, crédito y cobranza de clientes.",
+  },
   // Modules already present in organization data before the catalog existed.
   {
     key: "fraccionamiento",

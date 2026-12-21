@@ -16,9 +16,12 @@ import { OrgRoles } from '../auth/decorators/org-roles.decorator';
 import { OrgRolesGuard } from '../auth/guards/org-roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ModuleAccessGuard } from '../auth/guards/module-access.guard';
+import { RequiredModules } from '../auth/decorators/required-modules.decorator';
 
 @Controller('warehouses')
-@UseGuards(JwtAuthGuard, TenantGuard, OrgRolesGuard)
+@UseGuards(JwtAuthGuard, TenantGuard, OrgRolesGuard, ModuleAccessGuard)
+@RequiredModules('almacenes')
 export class WarehousesController {
   constructor(private readonly warehousesService: WarehousesService) {}
 
