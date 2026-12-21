@@ -25,6 +25,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env.production}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
       NUBEFACT_ENCRYPTION_KEY: ${NUBEFACT_ENCRYPTION_KEY:?Define NUBEFACT_ENCRYPTION_KEY en .env.production}
+      FISCAL_SECRETS_KEY: ${FISCAL_SECRETS_KEY:?Define FISCAL_SECRETS_KEY en .env.production}
       CORS_ORIGIN: ${CORS_ORIGIN:?Define CORS_ORIGIN en .env.production}
       PORT: 3001
       UPLOADS_DIR: /app/uploads

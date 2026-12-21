@@ -4,17 +4,22 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypt
  * Cifrado simétrico AES-256-GCM para secretos en reposo
  * (contraseñas del PSE, contraseña del certificado digital, etc.).
  *
- * La clave deriva de la variable de entorno FISCAL_SECRETS_KEY mediante scrypt.
+ * La clave deriva EXCLUSIVAMENTE de la variable de entorno FISCAL_SECRETS_KEY
+ * mediante scrypt. No se permite fallback a JWT_SECRET: los secretos fiscales
+ * deben permanecer independientes de la firma de sesiones (rotar JWT_SECRET
+ * no debe afectar el cifrado en reposo, ni viceversa).
  * Formato almacenado: enc:v1:<iv_hex>:<tag_hex>:<ciphertext_hex>
  */
 
 const PREFIX = 'enc:v1:';
 
 function getKey(): Buffer {
-  const secret = process.env.FISCAL_SECRETS_KEY || process.env.JWT_SECRET;
+  const secret = process.env.FISCAL_SECRETS_KEY;
   if (!secret) {
     throw new Error(
-      'FISCAL_SECRETS_KEY (o JWT_SECRET como respaldo) no está definida; no es posible cifrar secretos fiscales.',
+      'FISCAL_SECRETS_KEY no está definida; no es posible cifrar secretos fiscales. ' +
+        'Definila en el entorno (backend/.env en local, .env.production en despliegue). ' +
+        'No se usa JWT_SECRET como respaldo por seguridad.',
     );
   }
   // Derivación determinista de 32 bytes para AES-256
