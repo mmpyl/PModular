@@ -20,6 +20,8 @@ import { CurrentOrg } from '../auth/decorators/current-org.decorator';
 import { OrgRolesGuard } from '../auth/guards/org-roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ModuleAccessGuard } from '../auth/guards/module-access.guard';
+import { RequiredModules } from '../auth/decorators/required-modules.decorator';
 
 /**
  * FASE B3: Promociones y precios por volumen.
@@ -29,7 +31,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
  * el descuento manual por línea como única opción).
  */
 @Controller('promotions')
-@UseGuards(JwtAuthGuard, TenantGuard, OrgRolesGuard)
+@UseGuards(JwtAuthGuard, TenantGuard, OrgRolesGuard, ModuleAccessGuard)
+@RequiredModules('promociones')
 export class PromotionsController {
   constructor(private readonly promotionsService: PromotionsService) {}
 

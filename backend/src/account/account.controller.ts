@@ -11,6 +11,8 @@ import {
 import { AccountService } from './account.service';
 import { CreateAccountEntryDto, UpdateAccountEntryNotesDto } from './dto/account-entry.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ModuleAccessGuard } from '../auth/guards/module-access.guard';
+import { RequiredModules } from '../auth/decorators/required-modules.decorator';
 import { TenantGuard } from '../auth/guards/tenant.guard';
 import { OrgRolesGuard } from '../auth/guards/org-roles.guard';
 import { OrgRoles } from '../auth/decorators/org-roles.decorator';
@@ -21,7 +23,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
  * Fase B1 — Cuenta corriente / fiado formal.
  */
 @Controller('account')
-@UseGuards(JwtAuthGuard, TenantGuard, OrgRolesGuard)
+@UseGuards(JwtAuthGuard, TenantGuard, OrgRolesGuard, ModuleAccessGuard)
+@RequiredModules('fiado')
 export class AccountController {
   constructor(private readonly accountService: AccountService) {}
 

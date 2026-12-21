@@ -19,6 +19,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { OrgRolesGuard } from '../auth/guards/org-roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ModuleAccessGuard } from '../auth/guards/module-access.guard';
+import { RequiredModules } from '../auth/decorators/required-modules.decorator';
 
 /**
  * FASE B2: Control de mermas y vencimientos.
@@ -28,7 +30,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
  * Reutiliza el módulo de batches (antes activo solo para Farmacia).
  */
 @Controller('shrinkage')
-@UseGuards(JwtAuthGuard, TenantGuard, OrgRolesGuard)
+@UseGuards(JwtAuthGuard, TenantGuard, OrgRolesGuard, ModuleAccessGuard)
+@RequiredModules('mermas')
 export class ShrinkageController {
   constructor(private readonly shrinkageService: ShrinkageService) {}
 
