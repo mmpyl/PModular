@@ -74,6 +74,7 @@ SHADOW_DATABASE_URL=postgresql://... npm run prisma:migrations:check -w backend
 **Backend (`backend/.env`):**
 - `DATABASE_URL`: Conexión a PostgreSQL
 - `JWT_SECRET`: Secreto para tokens JWT
+- `FISCAL_SECRETS_KEY`: Clave maestra para cifrar secretos fiscales en reposo (contraseñas PSE, clave del certificado digital). Es independiente de `JWT_SECRET` y no tiene fallback: si falta, el cifrado/descifrado fiscal falla. Genera un valor nuevo con `openssl rand -hex 32` y respáldalo: rotarla invalida los secretos ya guardados.
 - `JWT_EXPIRES_IN`: Duración de tokens (ej: "1h")
 - `PORT`: Puerto del backend (default: 3001)
 - `CORS_ORIGIN`: Orígenes permitidos (separados por coma)
