@@ -36,6 +36,16 @@ services:
       - "127.0.0.1:${API_PORT:-3001}:3001"
     volumes:
       - uploads-data:/app/uploads
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001').then((response) => process.exit(response.status < 500 ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   frontend:
     build:
@@ -45,9 +55,11 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Define NEXT_PUBLIC_API_URL en .env.production}
     restart: unless-stopped
     environment:
+      API_URL: http://backend:3001
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env.production}
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
 

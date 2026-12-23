@@ -87,7 +87,7 @@ SHADOW_DATABASE_URL=postgresql://... npm run prisma:migrations:check -w backend
 
 ## 🚀 Despliegue en producción con Docker Compose
 
-Requiere Docker Engine con Docker Compose v2. El despliegue construye frontend y backend, inicia PostgreSQL con volumen persistente, espera a que la base esté lista y aplica las migraciones Prisma al iniciar el backend.
+Requiere Docker Engine con Docker Compose v2. El despliegue construye frontend y backend con las dependencias fijadas en `package-lock.json`, inicia PostgreSQL con volumen persistente, espera a que la base esté lista y aplica las migraciones Prisma al iniciar el backend. El frontend espera a que la API responda y usa la dirección interna `http://backend:3001` para las llamadas BFF; `NEXT_PUBLIC_API_URL` sigue identificando la URL pública configurada para la API.
 
 1. Copia `.env.production.example` a `.env.production` y configura todos los valores. Usa secretos distintos para cada instalación; genera valores con `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. `NUBEFACT_ENCRYPTION_KEY` debe tener 64 caracteres hexadecimales. Usa una contraseña PostgreSQL segura y URL-encoded si contiene caracteres especiales, y mantén `DATABASE_URL` sincronizada.
 2. Configura `NEXT_PUBLIC_API_URL` con la URL pública de la API y `CORS_ORIGIN` con el origen público de la web. Estos orígenes deben corresponder a los dominios reales; `NEXT_PUBLIC_API_URL` se incorpora en el build del frontend, así que los cambios requieren reconstruirlo.

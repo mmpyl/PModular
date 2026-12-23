@@ -13,6 +13,12 @@ if errorlevel 1 (
   exit /b 1
 )
 
+docker info >nul 2>nul
+if errorlevel 1 (
+  echo ERROR: Docker Engine no esta iniciado. Inicia Docker Desktop y vuelve a ejecutar este archivo.
+  exit /b 1
+)
+
 if not exist ".env.production" (
   copy ".env.production.example" ".env.production" >nul
   if errorlevel 1 exit /b 1

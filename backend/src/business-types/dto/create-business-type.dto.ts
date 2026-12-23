@@ -21,11 +21,11 @@ export class CreateBusinessTypeDto {
     message:
       'code must contain only uppercase letters, digits and underscores (e.g. "PANADERIA")',
   })
-  code: string;
+  code!: string;
 
   @IsString()
   @IsNotEmpty()
-  name: string;
+  name!: string;
 
   @IsOptional()
   @IsString()
@@ -34,12 +34,12 @@ export class CreateBusinessTypeDto {
   /** Claves del catálogo de módulos habilitables para este rubro */
   @IsArray()
   @IsString({ each: true })
-  availableModules: string[];
+  availableModules!: string[];
 
   /** Subconjunto de availableModules que se activa por defecto en nuevas organizaciones */
   @IsArray()
   @IsString({ each: true })
-  defaultModules: string[];
+  defaultModules!: string[];
 
   @IsOptional()
   @IsObject()

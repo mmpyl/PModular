@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AuditActionType, BusinessType, PlatformRole } from '@prisma/client';
+import { AuditActionType, BusinessType, PlatformRole, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { MODULE_CATALOG } from '../module-catalog/module-catalog.service';
@@ -26,7 +26,7 @@ const INITIAL_BUSINESS_TYPES: ReadonlyArray<{
   description: string;
   defaultModules: string[];
   availableModules: string[];
-  productSchema: Record<string, unknown>;
+  productSchema: Prisma.InputJsonObject;
 }> = [
   {
     code: 'BODEGA',
@@ -194,7 +194,7 @@ export class BusinessTypesService {
         description: dto.description,
         defaultModules: dto.defaultModules,
         availableModules: dto.availableModules,
-        productSchema: dto.productSchema ?? {},
+        productSchema: (dto.productSchema ?? {}) as Prisma.InputJsonObject,
         isActive: dto.isActive ?? true,
       },
     });
@@ -236,7 +236,9 @@ export class BusinessTypesService {
         ...(dto.description !== undefined ? { description: dto.description } : {}),
         ...(dto.availableModules !== undefined ? { availableModules: dto.availableModules } : {}),
         ...(dto.defaultModules !== undefined ? { defaultModules: dto.defaultModules } : {}),
-        ...(dto.productSchema !== undefined ? { productSchema: dto.productSchema } : {}),
+        ...(dto.productSchema !== undefined
+          ? { productSchema: dto.productSchema as Prisma.InputJsonObject }
+          : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
       },
     });

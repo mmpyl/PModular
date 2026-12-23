@@ -6,10 +6,11 @@ WORKDIR /workspace
 
 # Copiamos primero los manifiestos para aprovechar la cache de capas de Docker.
 COPY package.json ./
+COPY package-lock.json ./
 COPY backend/package.json backend/package.json
 COPY frontend/package.json frontend/package.json
 
-RUN npm install
+RUN npm ci
 
 # Copiamos el resto del código y compilamos solo el workspace de backend.
 COPY backend backend
