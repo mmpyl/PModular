@@ -13,12 +13,6 @@ if errorlevel 1 (
   exit /b 1
 )
 
-docker info >nul 2>nul
-if errorlevel 1 (
-  echo ERROR: Docker Engine no esta iniciado. Inicia Docker Desktop y vuelve a ejecutar este archivo.
-  exit /b 1
-)
-
 if not exist ".env.production" (
   copy ".env.production.example" ".env.production" >nul
   if errorlevel 1 exit /b 1
@@ -29,6 +23,12 @@ if not exist ".env.production" (
 findstr /c:"change-this-" /c:"replace-with-" /c:"https://app.example.com" /c:"https://api.example.com" ".env.production" >nul
 if not errorlevel 1 (
   echo ERROR: .env.production aun contiene valores de ejemplo. Configura todos los valores antes del despliegue.
+  exit /b 1
+)
+
+docker info >nul 2>nul
+if errorlevel 1 (
+  echo ERROR: Docker Engine no esta iniciado. Inicia Docker Desktop y vuelve a ejecutar este archivo.
   exit /b 1
 )
 
