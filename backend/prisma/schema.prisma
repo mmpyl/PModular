@@ -149,6 +149,10 @@ model BusinessType {
   // Ej: { "requiresRecipe": {"type": "boolean"}, "batchNumber": {"type": "string"} }
   productSchema Json @default("{}")
 
+  // Fase 2 (CRUD de rubros): los rubros no se borran si tienen organizaciones
+  // asociadas; se desactivan. isActive controla si aparecen como opción al crear orgs.
+  isActive Boolean @default(true)
+
   organizations Organization[]
 
   createdAt DateTime @default(now())

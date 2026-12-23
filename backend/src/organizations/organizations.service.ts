@@ -56,6 +56,13 @@ export class OrganizationsService {
       );
     }
 
+    // Fase 2: los rubros desactivados no pueden usarse para nuevas organizaciones.
+    if (businessType.isActive === false) {
+      throw new BadRequestException(
+        `El rubro "${businessType.code}" está desactivado y no puede usarse para crear nuevas organizaciones`,
+      );
+    }
+
     const enabledModules =
       data.enabledModules || (businessType.defaultModules as string[]) || [];
     this.assertValidModules(enabledModules);
@@ -118,6 +125,12 @@ export class OrganizationsService {
 
     if (!businessType) {
       throw new NotFoundException(`BusinessType con ID ${data.businessTypeId} no encontrado`);
+    }
+    // Fase 2: los rubros desactivados no pueden usarse para nuevas organizaciones.
+    if (businessType.isActive === false) {
+      throw new BadRequestException(
+        `El rubro "${businessType.code}" está desactivado y no puede usarse para crear nuevas organizaciones`,
+      );
     }
     if (!owner) {
       throw new NotFoundException('El usuario owner debe registrarse antes de crear el negocio');
